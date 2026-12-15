@@ -1,0 +1,12 @@
+{
+  "name":"unshortable",
+  "version":"1.3.2",
+  "private":true,
+  "engines":{"node":">=22.16.0"},
+  "scripts":{
+    "start":"node --env-file-if-exists=backend/.env backend/src/server.mjs",
+    "test":"node --test backend/test/*.test.mjs",
+    "build":"npm ci --prefix web && node backend/scripts/examples.mjs && npm run build --prefix web",
+    "validate:live":"npm run validate:live --prefix backend"
+  }
+}

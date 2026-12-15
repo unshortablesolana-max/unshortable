@@ -1,0 +1,8 @@
+{
+ "mandates": 5000,
+ "withUnenforceableInstruction": 2528,
+ "silentlyDropped": 0,
+ "supportedOnly": 2472,
+ "supportedWronglyBlocked": 0,
+ "examplesDropped": []
+}
