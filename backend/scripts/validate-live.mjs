@@ -11,7 +11,8 @@ import { writeFileSync, readFileSync } from 'node:fs'
 const mint = process.env.UNSHORTABLE_TEST_MINT || '7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr'
 const p = providers(process.env)
 const svc = service(p, () => Date.now(), { secret: process.env.ORDER_SECRET || undefined, fundingConfirmed: process.env.FUNDING_UNITS_CONFIRMED })
-const report = { at: new Date().toISOString(), mint, checks: [] }
+const report = { at: new Date().toISOString(), mint, provider:p.swap.provider, network:p.swap.network, checks: [] }
+console.log('Selected quote provider', report.provider, report.network)
 const DAY = 86400
 const ageDays = (sec) => (Date.now() / 1000 - sec) / DAY
 function need(ok, why) {
@@ -74,6 +75,7 @@ await check('Jupiter Perps: SOL, BTC and ETH custody accounts live', async () =>
   return c
 })
 await check('Jupiter quote: usable output and minimum', async () => {
+  need(p.swap.provider === 'jupiter' && p.swap.network === 'mainnet', 'Submission requires Jupiter mainnet quotes')
   const t = await p.token(mint)
   const atomic = toAtomic((1000 / t.priceUsd).toFixed(Math.min(t.decimals, 9)), t.decimals)
   const q = await p.quote(mint, atomic)
@@ -98,9 +100,10 @@ await check('Full analysis: finite numbers, every quote, live venue, fresh data,
   analysis = await svc.analyze({ mint, usd: 25000 })
   const r = analysis
   need(r.diagnostics.nonFinite.length === 0, `non-finite values at ${r.diagnostics.nonFinite.join(', ')}`)
-  const failed = r.exit.curve.filter((c) => c.error)
+  need(r.exit.curve.map(c=>c.fraction).join(',') === '0.1,0.25,0.5,1', 'Unexpected quote sizes')
+  const failed = r.exit.curve.filter((c) => c.error || !(c.outUsd > 0) || !Number.isFinite(c.costUsd))
   need(!failed.length, `${failed.length} exit quotes failed: ${failed.map((c) => c.message).join('; ')}`)
-  need(!r.exit.slow || r.exit.slow.days < 2 || !r.exit.slow.sliceQuote?.error, 'slice quote failed')
+  need(!r.exit.slow || r.exit.slow.days < 2 || r.exit.slow.sliceQuote?.outUsd > 0, 'slice quote failed')
   need(r.best && r.ticket?.execution, 'no runnable hedge with a live venue')
   need(ageDays(r.history.to) <= 2.5, 'token history is stale')
   need(r.replay?.windows >= 3, `replay: ${r.replay?.reason ?? 'no windows'}`)
@@ -130,4 +133,4 @@ const output=process.env.VALIDATION_REPORT || 'live-validation.json'
 writeFileSync(output, JSON.stringify(report, null, 2))
 const passed = report.checks.filter((c) => c.status === 'pass').length
 console.log(`\n${passed}/${report.checks.length} passed. Report: ${output}`)
-process.exitCode = passed === report.checks.length ? 0 : 1
+process.exitCode = passed === 18 && report.checks.length === 18 ? 0 : 1

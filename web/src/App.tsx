@@ -481,6 +481,32 @@ const cut = (v: number | null | undefined) => (v == null || !Number.isFinite(v) 
 const volCutOf = (vr: number | null | undefined) => (vr == null || !Number.isFinite(vr) ? null : 1 - Math.sqrt(Math.max(0, 1 - Math.min(1, vr))))
 // Inside the synthetic demo every data badge says so: simulated paths are never labelled as market history or quotes.
 const Synthetic = createContext(false)
+const QuoteSource = createContext('Market')
+const precise = (n:number) => n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+function gap(n:number){
+  return n===0?'At market price':'$'+precise(Math.abs(n))+(n<0?' above':' below')+' market'
+}
+function ExitDetails({a, refresh, busy}:{a:Analysis;refresh:()=>void;busy:boolean}){
+  const source=useContext(QuoteSource)
+  const curve=a.exit.curve
+  const count=curve.filter(q=>!q.error && Number(q.outUsd)>0).length
+  const missing=curve.find(q=>q.error)
+  const slice=a.exit.slow?.sliceQuote
+  const failed=missing || (slice?.error?slice:null)
+  return <div id="exitcurve" className="card section">
+    <h3>Exit curve · {source}</h3>
+    <h2>{count} of {curve.length} exit quotes available</h2>
+    <p className="sub">Quoted proceeds against CoinGecko’s market price. Each size is a separate request. Prices can change before execution.</p>
+    <div className="sizes">{curve.map(q=><div key={q.fraction}>
+      <small>Sell {pct(q.fraction,0)}</small>
+      <strong>{q.outUsd!=null&&!q.error?'$'+precise(q.outUsd):'Unavailable'}</strong>
+      <span>{q.costUsd!=null?gap(q.costUsd):'No estimate'}</span>
+    </div>)}</div>
+    {failed && <div className="notice" role="status">{!missing?'Daily slice unavailable. ':''}{failed.message||'Some routes could not be priced.'} Missing quotes are excluded.</div>}
+    {count>0&&<ExitCurve curve={curve} width={1080} />}
+    <button type="button" className="btn ghost sm" disabled={busy} onClick={refresh}>Refresh analysis</button>
+  </div>
+}
 function Tag({ kind }: { kind: 'historical' | 'live' | 'paper' | 'tx' }) {
   const synthetic = useContext(Synthetic)
   if (synthetic) return <span className="tag tag-paper">Simulated data</span>
@@ -489,6 +515,7 @@ function Tag({ kind }: { kind: 'historical' | 'live' | 'paper' | 'tx' }) {
 }
 
 function Verdict({ a }: { a: Analysis }) {
+  const source=useContext(QuoteSource)
   const sym = a.token.symbol
   const sell = a.exit.sellNow
   const best = a.best,
@@ -503,7 +530,7 @@ function Verdict({ a }: { a: Analysis }) {
         <div>
           <div className="eyebrow">{sym} / {a.params.horizonDays}-day decision</div>
           <h2>{rec?.label??'No plan meets your limits'}</h2>
-          <p>{rec?<>Estimated cost <b>{usd(rec.costUsd,false)}</b> · {usd(a.position.valueUsd,false)} position</>:a.options.find(o=>o.state!=='verified'&&o.reasons.length)?.reasons[0]??'Review the rejected plans below.'}</p>
+          <p>{rec?<>{rec.costUsd<0?'Above market':'Estimated cost'} <b>{usd(Math.abs(rec.costUsd),false)}</b> · {usd(a.position.valueUsd,false)} position</>:a.options.find(o=>o.state!=='verified'&&o.reasons.length)?.reasons[0]??'Review the rejected plans below.'}</p>
         </div>
         <div className="riskChange">
           <span>Modeled downside · 95% estimate</span>
@@ -512,7 +539,7 @@ function Verdict({ a }: { a: Analysis }) {
         </div>
       </div>
       <div className="reason">
-        {sell.costUsd!=null?<>Selling at once would cost <b>{usd(sell.costUsd)} ({pct(sell.costPct)})</b>. </>:'No usable quote for the full position. '}
+        {sell.costUsd!=null?<>The full exit quote is <b>{gap(sell.costUsd)}</b>. </>:'No usable quote for the full position. '}
         {works?<>A {best!.symbol} short reduced daily swings by <b>{pct(best!.volCut,0)}</b> in the evaluation period. </>:best?.decay.status==='broken'?<>The {best.symbol} relationship broke down recently. </>:'No tested hedge met the tracking criteria. '}
         {hedgeOpt && hedgeOpt.state!=='verified' && hedgeOpt.reasons[0] && <span><b>Hedge {hedgeOpt.state}. </b>{hedgeOpt.reasons[0]}</span>}
       </div>
@@ -530,9 +557,9 @@ function Verdict({ a }: { a: Analysis }) {
           </div>
         </div>
         <div className="stat">
-          <div className="k">Sell now costs</div>
-          <div className="v hl">{pct(sell.costPct)}</div>
-          <div className="d">{usd(sell.costUsd)} vs market price · Jupiter quote</div>
+          <div className="k">Full exit · {source}</div>
+          <div className="v hl">{sell.outUsd!=null?'$'+precise(sell.outUsd):'No quote'}</div>
+          <div className="d">{sell.costUsd!=null?gap(sell.costUsd):'Exit cost unknown'}</div>
         </div>
         <div className="stat">
           <div className="k">{a.params.horizonDays}-day risk, unhedged</div>
@@ -708,7 +735,12 @@ function HedgeTicket({ a }: { a: Analysis }) {
 
 // The only real transaction: one sell order, built only from a server-signed approval of a VERIFIED selling strategy,
 // re-checked against the mandate on a fresh quote, and confirmed against the chain after it lands.
+function gapSavings(full:number,slice:number,days:number){
+  const diff=full-Math.max(0,slice)*days
+  return diff===0?'Same estimate':(diff>0?'Saves ':'Costs an extra ')+usd(Math.abs(diff))
+}
 function SellTicket({ a, conn, holding, onRerun, busy }: { a: Analysis; conn: Conn; holding: Holding | null; onRerun: (extra?: Record<string, unknown>) => void; busy: boolean }) {
+  const source=useContext(QuoteSource)
   const s = a.exit.slow
   const auth = a.authorization
   const [modal, setModal] = useState<null | Awaited<ReturnType<typeof api.order>>>(null)
@@ -734,7 +766,7 @@ function SellTicket({ a, conn, holding, onRerun, busy }: { a: Analysis; conn: Co
             : ''
   async function prepare() {
     if (!auth.allowed || !conn) return
-    setState({ busy: 'Re-checking your mandate on a fresh Jupiter quote…' })
+    setState({ busy: 'Re-checking your mandate with a fresh quote…' })
     try {
       const o = await api.order({ authorization: auth.token, taker: conn.account.address })
       setModal(o)
@@ -751,7 +783,7 @@ function SellTicket({ a, conn, holding, onRerun, busy }: { a: Analysis; conn: Co
       setState({ busy: 'Sending, then confirming on-chain…' })
       const r = await api.execute({ requestId: modal.requestId, signedTransaction: toBase64(signed) })
       setModal(null)
-      setState({ sig: r.signature, settlement: r.settlement, err: r.status !== 'Success' ? r.error || 'Jupiter did not report success. Check your wallet before trying again.' : undefined })
+      setState({ sig: r.signature, settlement: r.settlement, err: r.status !== 'Success' ? r.error || 'The swap provider did not report success. Check your wallet before trying again.' : undefined })
     } catch (e) {
       setModal(null)
       setState({ err: e instanceof ApiError ? e.message : walletError(e) })
@@ -770,7 +802,7 @@ function SellTicket({ a, conn, holding, onRerun, busy }: { a: Analysis; conn: Co
   return (
     <div className="card">
       <h3>
-        Sell slowly <Tag kind="tx" />
+        Sell slowly <Tag kind={auth.allowed&&auth.live?"tx":"paper"} />
       </h3>
       {s ? (
         <>
@@ -785,10 +817,10 @@ function SellTicket({ a, conn, holding, onRerun, busy }: { a: Analysis; conn: Co
             <dd>
               {qty(sliceTokens)} {a.token.symbol} · {usd(s.sliceUsd)}
             </dd>
-            <dt>Cost per slice (live quote)</dt>
-            <dd>{sliceCost != null ? `${usd(sliceCost)} (${pct(s.sliceQuote?.costPct)})` : 'no quote'}</dd>
+            <dt>Slice vs. market ({source})</dt>
+            <dd>{sliceCost != null ? gap(sliceCost) : 'no quote'}</dd>
             <dt>vs. selling all now</dt>
-            <dd className="hl">{a.exit.sellNow.costUsd != null && sliceCost != null && s.days > 1 ? `saves ${usd(a.exit.sellNow.costUsd - Math.max(0, sliceCost) * s.days)}` : '—'}</dd>
+            <dd className="hl">{a.exit.sellNow.costUsd != null && sliceCost != null && s.days > 1 ? gapSavings(a.exit.sellNow.costUsd, sliceCost, s.days) : '—'}</dd>
             <dt>24h volume · typical day</dt>
             <dd>
               {usd(a.volume.h24Usd)} · {usd(a.volume.usedUsd)}
@@ -1417,7 +1449,7 @@ function Landing() {
       <div>
         <div className="n">1</div>
         <b>What selling really costs</b>
-        <p>Live Jupiter quotes at 10%, 25%, 50% and 100% of your position, against CoinGecko's market price.</p>
+        <p>Request exit quotes at 10%, 25%, 50% and 100% of your position, against CoinGecko's market price.</p>
       </div>
       <div>
         <div className="n">2</div>
@@ -1567,6 +1599,7 @@ function DeskNav(){
 }
 
 function Brief({a}:{a:Analysis}){
+  const source=useContext(QuoteSource)
   const synthetic=useContext(Synthetic)
   const selected=a.options.find(o=>o.recommended)
   return <article className="brief">
@@ -1581,7 +1614,7 @@ function Brief({a}:{a:Analysis}){
     </tbody></table>
     {a.options.filter(o=>!o.baseline && o.reasons.length).map(o=><p key={o.id}><b>{LABEL[o.id]}</b> · {o.reasons[0]}</p>)}
     <p>One-sided normal estimate. Losses can be larger. Quotes, collateral requirements and hedge relationships can change. This record excludes interactive stress-slider changes.</p>
-    <footer>{synthetic?'Synthetic inputs · unsigned fixture':<span><Attribution/> · Jupiter · Solana RPC<br/>Pool {a.history.pool.address}</span>}<br/>Decision SHA-256 · {a.evidence.sha256}</footer>
+    <footer>{synthetic?'Synthetic inputs · unsigned fixture':<span><Attribution/> · {source} · Solana RPC<br/>Pool {a.history.pool.address}</span>}<br/>Decision SHA-256 · {a.evidence.sha256}</footer>
   </article>
 }
 
@@ -1640,9 +1673,10 @@ function Lab({close}:{close:()=>void}){
 
 export default function App() {
   const [demo,setDemo]=useState(location.hash==='#demo')
+  const [source,setSource]=useState('Market')
   const [execution,setExecution]=useState(false)
   const [configured,setConfigured]=useState<boolean|null>(location.protocol==='file:'?false:null)
-  useEffect(()=>{if(location.protocol!=='file:') fetch('/api/config',{signal: AbortSignal.timeout?.(15000)}).then(r=>r.ok?r.json():null).then(c=>{setConfigured(c?.marketConfigured===true);setExecution(c?.liveExecution===true)}).catch(()=>setConfigured(false))},[])
+  useEffect(()=>{if(location.protocol!=='file:') fetch('/api/config',{signal: AbortSignal.timeout?.(15000)}).then(r=>r.ok?r.json():null).then(c=>{setSource(c?.swap?.provider==='orca'?'Orca '+(c.swap.network==='devnet'?'devnet':'mainnet'):c?.swap?.provider==='jupiter'?'Jupiter':'Market');setConfigured(c?.marketConfigured===true);setExecution(c?.liveExecution===true)}).catch(()=>setConfigured(false))},[])
   useEffect(()=>{const sync=()=>{setDemo(location.hash==='#demo');window.scrollTo(0,0)}
     window.addEventListener('hashchange',sync)
     return ()=>window.removeEventListener('hashchange',sync)},[])
@@ -1755,7 +1789,7 @@ export default function App() {
   const holding = useMemo(() => holdings?.find((h) => h.mint === res?.token.mint) ?? null, [holdings, res])
 
   return (
-    <>
+    <QuoteSource.Provider value={source}>
       <div className="wrap">
         <header className="top">
           <a className="brand" href="#" aria-label="UNSHORTABLE home">
@@ -1774,7 +1808,7 @@ export default function App() {
           <div className="pitch">
             <div className="eyebrow">Solana treasury risk desk</div>
             <h1>Too big to sell.<br/><em>Too small to short.</em></h1>
-            <p className="lede">Price your exit on Jupiter. Test six hedges against CoinGecko history and see when a hedge adds risk.</p>
+            <p className="lede">Price your exit{source!=='Market'?' on '+source:''}. Test six hedges against CoinGecko history and see when a hedge adds risk.</p>
             <div className="calls">
               {configured && !conn && ask===DEFAULT && <button className="btn accent fast" disabled={busy} onClick={quickRun}>Analyze $25k POPCAT</button>}
               {configured && (conn || ask!==DEFAULT) && <button className="btn accent" onClick={()=>jump('position')}>Edit position ↓</button>}
@@ -1806,11 +1840,15 @@ export default function App() {
           <div ref={resultsRef} className="report" id="summary">
             <DeskNav/>
             <Verdict a={res} />
+            {res.exit.curve.some(q=>q.error)&&<div className="notice" role="status">
+              <b>{source} · Incomplete pricing. </b>{res.exit.curve.find(q=>q.error)?.message}
+              {' '}<button className="btn ghost sm" onClick={()=>jump('exitcurve')}>Review quotes</button>
+            </div>}
             <section className="card resultGrid provenance">
               <div><h3>Decision inputs · {new Date(res.generatedAt).toISOString().slice(11,16)} UTC</h3>
               <h2>{res.history.days} days of {res.token.symbol} history</h2>
               <p><Attribution/> · {res.history.pool.name || short(res.history.pool.address)} · {date(res.history.from)} – {date(res.history.to)}</p>
-              <p>{res.exit.curve.filter(q=>q.outUsd!=null&&!q.error).length} of {res.exit.curve.length} Jupiter quotes available. {res.ticket?.execution?.confirmedBy??'No venue confirmed for this ticket.'}</p>
+              <p>{res.exit.curve.filter(q=>q.outUsd!=null&&!q.error).length} of {res.exit.curve.length} {source} quotes available. {res.ticket?.execution?.confirmedBy??'No venue confirmed for this ticket.'}</p>
               <button className="btn sm" onClick={()=>window.print()}>Print brief</button>{' '}
               <button className="btn sm ghost" onClick={()=>jump('proof')}>Review evidence</button></div>
               <PairPlot a={res}/>
@@ -1825,14 +1863,7 @@ export default function App() {
             <DecayCard a={res} />
             <HedgeFinder a={res} sel={sel} setSel={setSel} />
             <ReplayCard a={res} />
-            <div id="exitcurve" className="card section">
-              <h3>
-                Exit curve <Tag kind="live" />
-              </h3>
-              <h2>How exit cost changes with order size</h2>
-              <p className="sub">Live Jupiter quotes for selling part of the position in one go, against CoinGecko's market price.</p>
-              <ExitCurve curve={res.exit.curve} width={1080} />
-            </div>
+            <ExitDetails a={res} refresh={()=>void run()} busy={busy} />
             <Method a={res} /><Brief a={res}/>
           </div>
         )}
@@ -1842,6 +1873,6 @@ export default function App() {
           <Attribution />
         </footer>
       </div>
-    </>
+    </QuoteSource.Provider>
   )
 }

@@ -126,20 +126,21 @@ export function ExitCurve({ curve, width = W }: { curve: (Quote & { fraction: nu
     m = { l: 52, r: 24, t: 24, b: 44 }
   const ok = curve.filter((c) => c.costPct != null) as (Quote & { fraction: number; costPct: number })[]
   if (!ok.length) return <p className="muted">No live quotes available for this token.</p>
-  const ymax = Math.max(0.02, ...ok.map((c) => c.costPct)) * 1.2
+  const ymax = Math.max(.001, ...ok.map(c=>c.costPct)) * 1.25
+  const ymin = Math.min(0, ...ok.map(c=>c.costPct)) * 1.15
   const x = (v: number) => m.l + v * (W - m.l - m.r),
-    y = (v: number) => H - m.b - (Math.max(0, v) / ymax) * (H - m.t - m.b)
+    y = (v: number) => H - m.b - ((v-ymin) / (ymax-ymin)) * (H - m.t - m.b)
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label="Exit cost by share of position sold">
-      {ticks(0, ymax).map((v) => (
+      {ticks(ymin, ymax).map((v) => (
         <g key={v}>
           <line x1={m.l} x2={W - m.r} y1={y(v)} y2={y(v)} className="grid" />
           <text x={m.l - 6} y={y(v) + 4} textAnchor="end" className="tick">
-            {pct(v, 0)}
+            {pct(v, 2)}
           </text>
         </g>
       ))}
-      <polyline points={[[0, 0], ...ok.map((c) => [c.fraction, c.costPct])].map(([a, b]) => `${x(a)},${y(b)}`).join(' ')} fill="none" stroke="var(--ink)" strokeWidth={2.5} />
+      {ok.length===curve.length && <polyline points={[[0, 0], ...ok.map((c) => [c.fraction, c.costPct])].map(([a, b]) => `${x(a)},${y(b)}`).join(' ')} fill="none" stroke="var(--ink)" strokeWidth={2.5} />}
       {ok.map((c) => (
         <g key={c.fraction}>
           <circle cx={x(c.fraction)} cy={y(c.costPct)} r={5} fill={c.fraction === 1 ? 'var(--accent)' : 'var(--ink)'} />
@@ -152,7 +153,7 @@ export function ExitCurve({ curve, width = W }: { curve: (Quote & { fraction: nu
         </g>
       ))}
       <text x={(W + m.l) / 2} y={H - 6} textAnchor="middle" className="axis-label">
-        Share of position sold at once
+        Share sold · negative cost means above market
       </text>
     </svg>
   )
