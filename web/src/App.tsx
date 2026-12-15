@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useId, createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, type Analysis, type Holding, type Option, type SearchResult, type ReplayStat, type Settlement, type SessionCheck, type Parsed, type Verification } from './api'
 import { Frontier, Scatter, ExitCurve, Spark, DecayChart, NetChart } from './charts'
 import { usd, pct, price, qty, short, date, num } from './format'
@@ -19,6 +19,15 @@ function Attribution() {
 // ---------- wallet ----------
 function WalletButton({ conn, setConn }: { conn: Conn; setConn: (c: Conn) => void }) {
   const [open, setOpen] = useState(false)
+  const zone=useRef<HTMLDivElement>(null)
+  useEffect(()=>{
+    if(!open) return
+    const away=(e:PointerEvent)=>{if (!zone.current?.contains(e.target as Node)) setOpen(false)}
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){setOpen(false);zone.current?.querySelector('button')?.focus()}}
+    document.addEventListener('pointerdown',away)
+    document.addEventListener('keydown',escape)
+    return ()=>{document.removeEventListener('pointerdown',away);document.removeEventListener('keydown',escape)}
+  },[open])
   const [wallets, setWallets] = useState(solanaWallets())
   const [err, setErr] = useState('')
   useEffect(() => onWalletsChanged(() => setWallets(solanaWallets())), [])
@@ -41,12 +50,12 @@ function WalletButton({ conn, setConn }: { conn: Conn; setConn: (c: Conn) => voi
       </div>
     )
   return (
-    <div style={{ position: 'relative' }}>
-      <button className="btn" onClick={() => setOpen((o) => !o)}>
+    <div ref={zone} className="connect" style={{ position: 'relative' }}>
+      <button className="btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         Connect wallet
       </button>
       {open && (
-        <div className="menu" role="menu">
+        <div className="menu" role="group" aria-label="Available wallets">
           {wallets.length === 0 && <p className="small" style={{ padding: 10, margin: 0 }}>No Solana wallet found in this browser. Install Phantom, Solflare or Backpack, then reload.</p>}
           {wallets.map((w) => (
             <button
@@ -103,7 +112,7 @@ function Seg<T extends string | number>({ value, options, onChange, fmt }: { val
   return (
     <div className="seg">
       {options.map((o) => (
-        <button key={String(o)} className={o === value ? 'on' : ''} onClick={() => onChange(o)} type="button">
+        <button key={String(o)} aria-pressed={o===value} className={o === value ? 'on' : ''} onClick={() => onChange(o)} type="button">
           {fmt ? fmt(o) : String(o)}
         </button>
       ))}
@@ -118,11 +127,14 @@ function MandateText({ ask, setAsk }: { ask: Ask; setAsk: (a: Ask) => void }) {
   const [out, setOut] = useState<Parsed | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const currentAsk=useRef(ask)
+  useEffect(()=>{currentAsk.current=ask},[ask])
   async function read() {
     setBusy(true)
     setErr('')
     try {
       const r = await api.parse(ask.mandateText)
+      if(currentAsk.current!==ask){ setErr('Your inputs changed. Read the updated mandate again.'); return }
       setOut(r)
       const f = r.fields
       setAsk({
@@ -233,30 +245,45 @@ function MandateText({ ask, setAsk }: { ask: Ask; setAsk: (a: Ask) => void }) {
 }
 
 function AskCard({ ask, setAsk, holdings, onRun, busy }: { ask: Ask; setAsk: (a: Ask) => void; holdings: Holding[] | null; onRun: () => void; busy: boolean }) {
-  const [text, setText] = useState(ask.label || ask.mint)
+  const [query, setText] = useState('')
+  const text = ask.mint ? (ask.label || ask.mint) : query
   const [results, setResults] = useState<SearchResult[]>([])
   const [open, setOpen] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => setText(ask.label || ask.mint), [ask.mint, ask.label])
+  const [cursor,setCursor]=useState(-1)
+  const [searchNote,note]=useState('')
+  const [limits,setLimits]=useState(!!ask.mandateText)
+  const [written,setWritten]=useState(!!ask.mandateText)
   useEffect(() => {
-    window.clearTimeout(timer.current)
-    const q = text.trim()
-    if (q.length < 2 || MINT_RE.test(q) || q === ask.label) {
-      setResults([])
-      return
-    }
-    timer.current = window.setTimeout(() => {
-      api.search(q).then((r) => setResults(r.results), () => setResults([]))
-    }, 300)
-  }, [text, ask.label])
+    const q=text.trim()
+    setCursor(-1)
+    setResults([])
+    if (!open || q.length < 2 || MINT_RE.test(q) || q === ask.label) {note('');return}
+    let active=true
+    note('Looking up tokens…')
+    const timer=window.setTimeout(async()=>{
+      try{
+        const r=await api.search(q)
+        if(active){setResults(r.results);note(r.results.length?'':'No match. Try another symbol or paste the full mint.')}
+      }catch{if(active)note('Search unavailable. Paste a Solana mint or try an example.')}
+    },300)
+    return ()=>{active=false;window.clearTimeout(timer)}
+  }, [text,ask.label,open])
   const pick = (mint: string, label: string, amount?: string) => {
     setAsk({ ...ask, mint, label, ...(amount ? { amount, mode: 'tokens' as const } : {}) })
     setOpen(false)
   }
-  const ready = MINT_RE.test(ask.mint) && Number(ask.amount) > 0
+  const validAmount=Number.isFinite(Number(ask.amount)) && Number(ask.amount)>0
+  const ready = MINT_RE.test(ask.mint) && validAmount
   return (
-    <div className="card">
-      <MandateText ask={ask} setAsk={setAsk} />
+    <section className="card setup" id="position">
+      <div className="positionHead">
+        <h2>Your position</h2>
+        <button type="button" className="describe" aria-expanded={written} aria-controls="written" onClick={()=>{
+          setWritten(!written)
+          if(!written){setLimits(true);requestAnimationFrame(()=>document.getElementById('nl')?.focus())}
+        }}>{written?'Hide instructions':ask.mandateText?'Edit instructions':'Describe in plain English'} <span aria-hidden="true">{written?'−':'+'}</span></button>
+      </div>
+      <div hidden={!written} id="written"><MandateText ask={ask} setAsk={setAsk} /></div>
       <form
         className="ask"
         onSubmit={(e) => {
@@ -266,16 +293,29 @@ function AskCard({ ask, setAsk, holdings, onRun, busy }: { ask: Ask; setAsk: (a:
       >
         <div className="field">
           <label className="f" htmlFor="tok">
-            Token you can't sell
+            Solana token
           </label>
           <input
             id="tok"
             className="input"
-            placeholder="Search a name or paste a Solana mint"
+            placeholder="Search token or paste mint"
+            role="combobox" aria-autocomplete="list" aria-expanded={open && !!results.length}
+            aria-controls="matches" aria-activedescendant={open && cursor>=0?'match-'+cursor:undefined}
+            onKeyDown={e=>{
+              if(e.key==='Escape'){setOpen(false);return}
+              if(!open||!results.length)return
+              if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+                e.preventDefault()
+                const i=e.key==='ArrowDown'?(cursor+1)%results.length:cursor<=0?results.length-1:cursor-1
+                setCursor(i);document.getElementById('match-'+i)?.scrollIntoView({block:'nearest'})
+              }else if(e.key==='Enter' && cursor>=0 && results[cursor]){
+                e.preventDefault();pick(results[cursor].mint,results[cursor].symbol)
+              }
+            }}
             value={text}
             autoComplete="off"
-            onFocus={() => setOpen(true)}
-            onBlur={() => setTimeout(() => setOpen(false), 150)}
+            onFocus={e => {setOpen(true);if(ask.mint)e.currentTarget.select()}}
+            onBlur={() => setOpen(false)}
             onChange={(e) => {
               const v = e.target.value
               setText(v)
@@ -284,10 +324,10 @@ function AskCard({ ask, setAsk, holdings, onRun, busy }: { ask: Ask; setAsk: (a:
               else if (ask.mint) setAsk({ ...ask, mint: '', label: '' })
             }}
           />
-          {open && results.length > 0 && (
-            <div className="results">
-              {results.map((r) => (
-                <button type="button" key={r.mint} onMouseDown={() => pick(r.mint, r.symbol)}>
+          {open && searchNote && <span role="status" className="searchNote">{searchNote}</span>}
+            <div className="results" role="listbox" aria-label="Matching tokens" id="matches" hidden={!open||!results.length}>
+              {results.map((r,i) => (
+                <button type="button" key={r.mint} id={'match-'+i} tabIndex={-1} role="option" aria-selected={cursor===i} className={cursor===i?'on':''} onMouseDown={e=>e.preventDefault()} onClick={() => pick(r.mint, r.symbol)}>
                   {r.image ? <img src={r.image} alt="" /> : <span style={{ width: 22 }} />}
                   <b>{r.symbol}</b>
                   <span className="muted">{r.name}</span>
@@ -295,16 +335,16 @@ function AskCard({ ask, setAsk, holdings, onRun, busy }: { ask: Ask; setAsk: (a:
                 </button>
               ))}
             </div>
-          )}
         </div>
         <div>
           <label className="f" htmlFor="amt">
             Position size
           </label>
           <div className="amount">
-            <input id="amt" className="input num" inputMode="decimal" value={ask.amount} onChange={(e) => setAsk({ ...ask, amount: e.target.value.replace(/[^0-9.]/g, '') })} />
+            <input id="amt" aria-invalid={!validAmount} className="input num" inputMode="decimal" value={ask.amount} onChange={(e) => setAsk({ ...ask, amount: e.target.value.replace(/[^0-9.]/g, '') })} />
             <Seg value={ask.mode} options={['usd', 'tokens']} onChange={(mode) => setAsk({ ...ask, mode })} fmt={(m) => (m === 'usd' ? 'USD' : 'Tokens')} />
           </div>
+          {!validAmount && <div className="inputWarning" role="alert">Enter a positive amount with one decimal point at most.</div>}
         </div>
         <button className="btn accent" disabled={!ready || busy} style={{ padding: '13px 22px' }}>
           {busy ? 'Analysing…' : 'Find my hedge →'}
@@ -353,37 +393,44 @@ function AskCard({ ask, setAsk, holdings, onRun, busy }: { ask: Ask; setAsk: (a:
           </div>
         </details>
       </div>
+      <button className="expandLimits" type="button" aria-expanded={limits} aria-controls="limits" onClick={()=>setLimits(!limits)}>
+        <b>Risk limits</b>
+        <span>{ask.allowSelling?'Exit cost ≤ '+(ask.maxExitSlippagePct||'—')+'%':'Sales locked'} · {ask.allowHedging?'Min. variance removed '+(ask.minEffectivenessPct||'—')+'%':'Hedging off'}{ask.mandateConfirmed?' · Confirmed':''}</span>
+        <b aria-hidden="true">{limits?'−':'+'}</b>
+      </button>
+      {!written && !!ask.mandateText && <p className="small">Written instructions attached. {ask.mandateParsed && !ask.mandateBlocking?'Review the limits before confirming.':'Open instructions to review unresolved text.'}</p>}
+      <div id="limits" hidden={!limits}>
       <div className="mandate">
         <div>
-          <label className="f">Max exit cost</label>
+          <label className="f" htmlFor="limit0">Max exit cost</label>
           <div className="amount">
-            <input className="input num" value={ask.maxExitSlippagePct} onChange={(e) => setAsk({ ...ask, maxExitSlippagePct: numIn(e.target.value) })} />
+            <input id="limit0" inputMode="decimal" className="input num" value={ask.maxExitSlippagePct} onChange={(e) => setAsk({ ...ask, maxExitSlippagePct: numIn(e.target.value) })} />
             <span className="small" style={{ alignSelf: 'center' }}>%</span>
           </div>
         </div>
         <div>
-          <label className="f">Max collateral</label>
-          <input className="input num" placeholder="no cap" value={ask.maxCollateralUsd} onChange={(e) => setAsk({ ...ask, maxCollateralUsd: numIn(e.target.value) })} />
+          <label className="f" htmlFor="limit1">Max collateral</label>
+          <input id="limit1" inputMode="decimal" className="input num" placeholder="no cap" value={ask.maxCollateralUsd} onChange={(e) => setAsk({ ...ask, maxCollateralUsd: numIn(e.target.value) })} />
         </div>
         <div>
-          <label className="f">Min variance removed</label>
+          <label className="f" htmlFor="limit2">Min variance removed</label>
           <div className="amount">
-            <input className="input num" value={ask.minEffectivenessPct} onChange={(e) => setAsk({ ...ask, minEffectivenessPct: numIn(e.target.value) })} />
+            <input id="limit2" inputMode="decimal" className="input num" value={ask.minEffectivenessPct} onChange={(e) => setAsk({ ...ask, minEffectivenessPct: numIn(e.target.value) })} />
             <span className="small" style={{ alignSelf: 'center' }}>%</span>
           </div>
         </div>
         <div>
-          <label className="f">Hedge carry (%/yr)</label>
-          <input className="input num" placeholder="unknown" value={ask.carryPctYear} onChange={(e) => setAsk({ ...ask, carryPctYear: e.target.value.replace(/[^0-9.-]/g, '') })} />
+          <label className="f" htmlFor="limit3">Hedge carry (%/yr)</label>
+          <input id="limit3" inputMode="decimal" className="input num" placeholder="unknown" value={ask.carryPctYear} onChange={(e) => setAsk({ ...ask, carryPctYear: e.target.value.replace(/[^0-9.-]/g, '') })} />
         </div>
         <div>
-          <label className="f">Max total cost</label>
-          <input className="input num" placeholder="no budget" value={ask.maxTotalCostUsd} onChange={(e) => setAsk({ ...ask, maxTotalCostUsd: numIn(e.target.value) })} />
+          <label className="f" htmlFor="limit4">Max total cost</label>
+          <input id="limit4" inputMode="decimal" className="input num" placeholder="no budget" value={ask.maxTotalCostUsd} onChange={(e) => setAsk({ ...ask, maxTotalCostUsd: numIn(e.target.value) })} />
         </div>
         <div>
-          <label className="f">Max leverage</label>
+          <label className="f" htmlFor="limit5">Max leverage</label>
           <div className="amount">
-            <input className="input num" value={ask.maxLeverage} onChange={(e) => setAsk({ ...ask, maxLeverage: numIn(e.target.value) })} />
+            <input id="limit5" inputMode="decimal" className="input num" value={ask.maxLeverage} onChange={(e) => setAsk({ ...ask, maxLeverage: numIn(e.target.value) })} />
             <span className="small" style={{ alignSelf: 'center' }}>x</span>
           </div>
         </div>
@@ -420,7 +467,9 @@ function AskCard({ ask, setAsk, holdings, onRun, busy }: { ask: Ask; setAsk: (a:
           </span>
         </label>
       </div>
-    </div>
+      <button className="btn accent rerun" type="button" disabled={!ready||busy} onClick={onRun}>{busy?'Analyzing…':'Analyze with these limits →'}</button>
+      </div>
+    </section>
   )
 }
 
@@ -450,49 +499,23 @@ function Verdict({ a }: { a: Analysis }) {
   const works = best && best.grade !== 'none' && best.decay.status !== 'broken'
   return (
     <section className="verdict">
-      <div className="eyebrow">
-        Verdict · {qty(a.position.qty)} {sym} · {usd(a.position.valueUsd)}
+      <div className={'verdictHead'+(rec?'':' caution')}>
+        <div>
+          <div className="eyebrow">{sym} / {a.params.horizonDays}-day decision</div>
+          <h2>{rec?.label??'No plan meets your limits'}</h2>
+          <p>{rec?<>Estimated cost <b>{usd(rec.costUsd,false)}</b> · {usd(a.position.valueUsd,false)} position</>:a.options.find(o=>o.state!=='verified'&&o.reasons.length)?.reasons[0]??'Review the rejected plans below.'}</p>
+        </div>
+        <div className="riskChange">
+          <span>Modeled downside · 95% estimate</span>
+          <strong>{usd(hold.riskUsd,false)}{rec&&<> <i>→</i> <em>{usd(rec.riskUsd,false)}</em></>}</strong>
+          <small>{rec?'Hold compared with selected plan':'Unhedged exposure'} · Losses can be larger</small>
+        </div>
       </div>
-      <p className="line">
-        {sell.costUsd != null ? (
-          <>
-            Selling it all at once would cost <b className="hl">{usd(sell.costUsd)}</b> ({pct(sell.costPct)}).{' '}
-          </>
-        ) : (
-          <>No usable full-position quote was returned. </>
-        )}
-        {works ? (
-          <>
-            A <b>{best!.symbol}</b> short would have cut its day-to-day swings by <b className="hl-good">{pct(best!.volCut, 0)}</b> on the evaluation days.
-          </>
-        ) : best && best.decay.status === 'broken' ? (
-          <>
-            <b>Don't hedge now.</b> {best.symbol} tracked {sym} before, but the relationship broke recently.
-          </>
-        ) : (
-          <>
-            <b>No tested hedge met the tracking criteria for {sym}.</b>
-          </>
-        )}
-      </p>
-      <p className="lede">
-        {rec ? (
-          <>
-            Within your mandate: <b>{rec.label.toLowerCase()}</b>
-            {rec.costUsd > 0 ? `, about ${usd(rec.costUsd)},` : ','} taking {a.params.horizonDays}-day risk from {usd(hold.riskUsd)} to {usd(rec.riskUsd)}.
-          </>
-        ) : (
-          <>
-            <b>Nothing passes your mandate yet.</b> {a.options.filter((o) => o.state !== 'verified' && o.reasons[0]).map((o) => o.reasons[0])[0] ?? ''}
-          </>
-        )}
-        {hedgeOpt && hedgeOpt.state !== 'verified' && hedgeOpt.reasons[0] && (
-          <>
-            {' '}
-            The hedge is <b>{hedgeOpt.state}</b>: {hedgeOpt.reasons[0].charAt(0).toLowerCase() + hedgeOpt.reasons[0].slice(1)}.
-          </>
-        )}
-      </p>
+      <div className="reason">
+        {sell.costUsd!=null?<>Selling at once would cost <b>{usd(sell.costUsd)} ({pct(sell.costPct)})</b>. </>:'No usable quote for the full position. '}
+        {works?<>A {best!.symbol} short reduced daily swings by <b>{pct(best!.volCut,0)}</b> in the evaluation period. </>:best?.decay.status==='broken'?<>The {best.symbol} relationship broke down recently. </>:'No tested hedge met the tracking criteria. '}
+        {hedgeOpt && hedgeOpt.state!=='verified' && hedgeOpt.reasons[0] && <span><b>Hedge {hedgeOpt.state}. </b>{hedgeOpt.reasons[0]}</span>}
+      </div>
       {a.direct && (
         <div className="notice">
           <b>{sym} has its own perps</b> on {a.direct.venues.map((v) => v.venue).join(', ')} ({usd(a.direct.openInterestUsd)} open interest). If you are free to short it, a direct short is the cleaner hedge. The proxy analysis below is for holders who can't or won't.
@@ -517,7 +540,7 @@ function Verdict({ a }: { a: Analysis }) {
           <div className="d">95% one-sided · {pct(a.history.volAnnual, 0)} annual volatility</div>
         </div>
         <div className="stat">
-          <div className="k">Best hedge</div>
+          <div className="k">Top candidate</div>
           <div className="v">{hedge && hedge.grade !== 'none' ? `${hedge.symbol} × ${num(hedge.beta)}` : 'None'}</div>
           <div className="d">{hedge && !hedge.insufficient ? (hedge.grade === 'none' ? 'no perp tracks it' : `${swings(hedge.volCut)} · ${hedge.decay.status}`) : 'not enough history'}</div>
         </div>
@@ -529,7 +552,7 @@ function Verdict({ a }: { a: Analysis }) {
 function OptionsCard({ a }: { a: Analysis }) {
   const [sel, setSel] = useState<string | undefined>(a.options.find((o) => o.recommended)?.id)
   return (
-    <div className="card section">
+    <div id="strategies" className="card section">
       <h3>Strategy desk</h3>
       <h2>Every choice, checked against your mandate</h2>
       <p className="sub">
@@ -1183,12 +1206,12 @@ function ProtectCard({ a, onStart, busy }: { a: Analysis; onStart: (startDaysAgo
   const rec = a.options.find((o) => o.recommended)
   const [start, setStart] = useState(0)
   return (
-    <div className="card section protect">
+    <div id="monitor" className="card section protect">
       <div>
         <h3>
           Protection session <Tag kind="paper" />
         </h3>
-        <h2>Activate this plan as a paper protection session</h2>
+        <h2>Track this plan without trading</h2>
         <p className="sub">
           Starts a paper session for {rec ? <b>{rec.label.toLowerCase()}</b> : 'monitoring only (nothing passes your mandate)'}. Each check replays the plan on real daily closes since the start, re-tests the hedge with fresh CoinGecko data, and proposes the next step: a slice, a ratio reset, closing a hedge that broke, or adding collateral. Nothing is traded. Checks run when you open UNSHORTABLE or press Check now; nothing runs in the background.
         </p>
@@ -1347,7 +1370,7 @@ function VerifyEvidence() {
 
 function Method({ a }: { a: Analysis }) {
   return (
-    <div className="card section method">
+    <div id="proof" className="card section method">
       <h3>Method and evidence</h3>
       <h2>How every number is made</h2>
       <details className="more">
@@ -1390,7 +1413,7 @@ function Method({ a }: { a: Analysis }) {
 
 function Landing() {
   return (
-    <div className="steps">
+    <div className="steps" id="guide">
       <div>
         <div className="n">1</div>
         <b>What selling really costs</b>
@@ -1398,13 +1421,13 @@ function Landing() {
       </div>
       <div>
         <div className="n">2</div>
-        <b>Which perp tracks it, and still does</b>
-        <p>Six liquid perps tested walk-forward and graded on held-out days, with a decay monitor that rejects hedges that stopped working.</p>
+        <b>Does the hedge still work?</b>
+        <p>We rank six candidates on earlier prices and test them on later days. A recent breakdown can rule out a hedge.</p>
       </div>
       <div>
         <div className="n">3</div>
         <b>Only what your mandate allows</b>
-        <p>Every strategy verified, conditional or rejected against your limits. Rejected plans can't be executed. Run the plan as a paper session and get the next step.</p>
+        <p>Compare holding, selling and hedging under the same rules. Follow a plan on paper and download the decision for review.</p>
       </div>
     </div>
   )
@@ -1413,6 +1436,7 @@ function Landing() {
 import scenarios from './examples.json'
 
 function Stress({a}:{a:Analysis}){
+  const simulated=useContext(Synthetic)
   const [drop,setDrop]=useState(20)
   const [move,setMove]=useState(-10)
   const t=a.ticket
@@ -1421,7 +1445,12 @@ function Stress({a}:{a:Analysis}){
   const offset=-t.notionalUsd*move/100
   const blocked=a.options.find(o=>o.id==='hedge')?.state!=='verified'
   const liquidated=move/100>=t.liquidationMove
-  return <section className="card section shock">
+  return <section className="card section shock" id="shock">
+    <div className="stressTools">
+      <button className="chip" type="button" onClick={()=>{setDrop(20);setMove(-10)}}>Both fall</button>
+      <button className="chip" type="button" onClick={()=>{setDrop(20);setMove(10)}}>{a.token.symbol} −20% / {t.symbol} +10%</button>
+      {simulated && <button className="chip" type="button" onClick={()=>jump('scenario')}>Back to decision ↑</button>}
+    </div>
     <h3>Stress test · hypothetical {blocked?' · hedge blocked by policy':''}</h3>
     <h2>What if {a.token.symbol} and {t.symbol} move apart?</h2>
     <p className="sub">Compare an unhedged position with a {usd(t.notionalUsd)} {t.symbol} short using {usd(t.collateralUsd)} collateral. Move either market independently.</p>
@@ -1436,7 +1465,9 @@ function Stress({a}:{a:Analysis}){
 }
 
 // Use contemporaneous daily closes from the evidence packet. No smoothing or extrapolation.
-function PairPlot({a}:{a:Analysis}){
+function PairPlot({a,compact=false}:{a:Analysis;compact?:boolean}){
+  const [inspect,select]=useState<number|null>(null)
+  const uid=useId().replace(/[^a-zA-Z0-9_-]/g,'')
   const synthetic=useContext(Synthetic)
   const symbol=a.best?.symbol
   if(!symbol) return null
@@ -1450,23 +1481,89 @@ function PairPlot({a}:{a:Analysis}){
   const vals=points.flatMap(p=>p.slice(1))
   const low=Math.floor(Math.min(...vals,synthetic?60:100)/5)*5, high=Math.ceil(Math.max(...vals,synthetic?120:100)/5)*5
   const y=(v:number)=>128-118*(v-low)/Math.max(1,high-low)
-  const last=points[points.length-1]
-  return <div className="plot">
-    <div className="plotHead">Indexed closes · {Math.round((end-start)/86400)} days</div>
-    <svg viewBox="0 0 492 154" role="img" aria-label={a.token.symbol+' and '+symbol+' closes, both starting at 100'}>
-      {synthetic&&<rect x={440*16/30} y="3" width={440*14/30} height="132" fill="currentColor" opacity=".06"/>}
+  const idx=Math.min(inspect??points.length-1,points.length-1)
+  const point=points[idx]
+  const when=synthetic?'Day '+Math.round((matched[idx][0]-start)/86400):date(matched[idx][0])
+  const describe=when+', '+a.token.symbol+' '+num(point[1],1)+', '+symbol+' '+num(point[2],1)
+  const choose=(el:SVGSVGElement,x:number)=>{
+    const matrix=el.getScreenCTM()
+    if(!matrix)return
+    const at=Math.min(440,Math.max(0,(x-matrix.e)/matrix.a))
+    select(points.reduce((best,p,i)=>Math.abs(p[0]-at)<Math.abs(points[best][0]-at)?i:best,0))
+  }
+  return <div className={'plot'+(compact?' compactPlot':'')}>
+    {!compact&&<div className="plotHead">Indexed closes · {Math.round((end-start)/86400)} days</div>}
+    <svg viewBox="0 0 492 154" role="slider" aria-label={'Inspect indexed closes for '+a.token.symbol+' and '+symbol} tabIndex={0}
+      aria-valuemin={0} aria-valuenow={idx} aria-valuemax={points.length-1} aria-valuetext={describe}
+      onPointerDown={e=>choose(e.currentTarget,e.clientX)}
+      onPointerMove={e=>{if(e.pointerType==='mouse'||e.buttons)choose(e.currentTarget,e.clientX)}}
+      onPointerLeave={e=>{if(e.pointerType==='mouse')select(null)}} onBlur={()=>select(null)}
+      onKeyDown={e=>{
+        if(['ArrowLeft','ArrowRight','Home','End','ArrowUp','ArrowDown'].includes(e.key)){
+          e.preventDefault()
+          select(e.key==='Home'?0:e.key==='End'?points.length-1:Math.max(0,Math.min(points.length-1,idx+(['ArrowLeft','ArrowDown'].includes(e.key)?-1:1))))
+        }
+      }}>
+      <defs><linearGradient id={'fill'+uid} x2="0%" y2="100%"><stop stopColor="var(--tokenLine)" stopOpacity=".2"/><stop offset="1" stopColor="var(--tokenLine)" stopOpacity="0"/></linearGradient></defs>
+      {synthetic&&<rect x={440*16/30} y="3" width={440*14/30} height="132" fill="currentColor" opacity=".045"/>}
       {[high,100,low].filter((n,i,all)=>all.indexOf(n)===i).map(n=><g key={n}>
-        <path d={'M0 '+y(n)+' H440'} stroke="currentColor" opacity=".28" strokeDasharray="4 5"/>
-        <text x="450" y={y(n)+4} fill="currentColor" fontSize="12">{n}</text></g>)}
+        <path d={'M0 '+y(n)+' H440'} stroke="currentColor" opacity=".26" strokeDasharray="4 5"/>
+        <text x="450" y={y(n)+4} fill="currentColor" fontSize="14">{n}</text></g>)}
+      <path d={'M0 133 '+points.map(p=>'L'+p[0]+' '+y(p[1])).join(' ')+' L440 133Z'} fill={'url(#fill'+uid+')'}/>
+      <path d={'M'+point[0]+' 3V133'} stroke="currentColor" opacity=".5" strokeDasharray="2 3"/>
       {[2,1].map(i=><g key={i} stroke={i===1?'var(--tokenLine)':'var(--proxyLine)'}>
         <polyline fill="none" strokeWidth="2.7" strokeLinejoin="round" points={points.map(p=>p[0]+','+y(p[i])).join(' ')}/>
-        <circle cx="440" cy={y(last[i])} r="4" fill="currentColor"/></g>)}
-      <text x="0" y="151" fill="currentColor" fontSize="12">Start = 100</text>
-      <text x="440" y="151" fill="currentColor" fontSize="12" textAnchor="end">{synthetic?'Final 14 days':date(end)}</text>
+        <circle cx={point[0]} cy={y(point[i])} r="5" fill="var(--dotFill,#fff)" strokeWidth="3"/></g>)}
+      <text x="0" y="151" fill="currentColor" fontSize="14">Start = 100</text>
+      <text x="440" y="151" fill="currentColor" fontSize="14" textAnchor="end">{synthetic?'Final 14 days':date(end)}</text>
     </svg>
-    <div className="legendPair"><b>{a.token.symbol} {num(last[1],1)}</b><b>{symbol} {num(last[2],1)}</b></div>
-    <div className="plotSource">{synthetic?'Simulated daily closes · same starting value':<Attribution/>}</div>
+    <div className="legendPair"><b>{a.token.symbol} {num(point[1],1)}</b><b>{symbol} {num(point[2],1)}</b><span>{when}</span></div>
+    {!compact&&<div className="plotSource">{synthetic?'Simulated daily closes · same starting value':<Attribution/>}</div>}
   </div>
+}
+
+function Preview(){
+  const [broken,change]=useState(false)
+  const a=scenarios[broken?3:2] as unknown as Analysis
+  const pass=a.options.find(o=>o.id==='hedge')?.state==='verified'
+  return <Synthetic.Provider value={true}>
+    <aside aria-label="Interactive hedge example" className={'preview'+(pass?'':' off')}>
+      <div className="previewHead"><span>Simulated · $100k TST</span><span>30 days</span></div>
+      <div className="insight" aria-live="polite"><strong>{pass?'SOL hedge passes':'SOL hedge rejected'}</strong><span>{pct(a.best?.varianceRemoved)} variance removed</span></div>
+      <PairPlot a={a} compact key={String(broken)}/>
+      <div className="twoWay" role="group" aria-label="Simulated market relationship">
+        <button aria-pressed={!broken} onClick={()=>change(false)}>Tracks SOL</button>
+        <button aria-pressed={broken} onClick={()=>change(true)}>Link breaks</button>
+      </div>
+    </aside>
+  </Synthetic.Provider>
+}
+
+function jump(id:string){
+  const to=document.getElementById(id)
+  if(!to)return
+  to.tabIndex=-1
+  to.focus({preventScroll:true})
+  to.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'})
+}
+
+function DeskNav(){
+  const [active,setActive]=useState('summary')
+  useEffect(()=>{
+    const regions=['summary','strategies','monitor','exitcurve','proof'].map(id=>document.getElementById(id)).filter((e):e is HTMLElement=>!!e)
+    const update=()=>{
+      const bottom=window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-2
+      const next=bottom?'proof':regions.filter(e=>e.getBoundingClientRect().top<=115).at(-1)?.id
+      setActive(next??'summary')
+    }
+    update()
+    window.addEventListener('scroll',update,{passive:true})
+    return ()=>window.removeEventListener('scroll',update)
+  },[])
+  return <nav className="jumpbar" aria-label="Report sections">
+    {Object.entries({position:'Edit position',summary:'Verdict',strategies:'Strategies',monitor:'Paper session',exitcurve:'Exit curve',proof:'Evidence'}).map(([key,text])=>
+      <button key={key} aria-current={key===active?'location':undefined} onClick={()=>jump(key)}>{text}</button>)}
+  </nav>
 }
 
 function Brief({a}:{a:Analysis}){
@@ -1501,18 +1598,22 @@ function Lab({close}:{close:()=>void}){
     if(!broken) breakLink(true)
     else if(locked) lock(false)
     else { lock(true); breakLink(false) }
-    if(window.innerWidth<760) document.querySelector('.readout')?.scrollIntoView({block:'start'})
+    if(window.innerWidth<760) jump('decision')
   }
   return <Synthetic.Provider value={true}><main className="lab">
     <div className="labbar"><b>SYNTHETIC DEMO · NO ORDERS</b><button className="btn ghost sm" onClick={close}>Exit demo</button></div>
-    <div className="scene">
-      <div className="eyebrow">Treasury simulation / 30 days</div>
+    <div className="scene" id="scenario">
+      <div className="sceneHeading"><div className="eyebrow">Treasury simulation / 30 days</div>
+        <div className="stage" role="group" aria-label="Guided scenarios">
+          {['Hedge','Break','Sell'].map((label,i)=><button key={label} aria-pressed={i===(locked?broken?1:0:broken?2:-1)} onClick={()=>{lock(i!==2);breakLink(i!==0)}}>{i+1} {label}</button>)}
+        </div>
+      </div>
       <h1>Protect $100,000 of TST</h1>
-      <p>Selling everything now costs $25,000. Your limit is $8,000. Can a SOL short protect the treasury if the two tokens stop moving together?</p>
+      <p>A full sale costs $25,000 against an $8,000 limit. What happens if SOL stops tracking TST?</p>
       <div className="switches">{[[locked,lock,['Selling allowed','Tokens locked']],[broken,breakLink,['Tracks SOL','Link breaks']]].map(([v,set,labels],i)=><div key={i}>{(labels as string[]).map((x,j)=><button key={x} aria-pressed={v===!!j} onClick={()=> (set as (v:boolean)=>void)(!!j)}>{x}</button>)}</div>)}</div>
-      <div className="readout" aria-live="polite">
-        <div><small>POLICY DECISION</small><strong>{rec?.label??'No protection passes'}</strong>{rec?'Estimated cost '+usd(rec.costUsd,false):'Sales locked and proxy rejected'}</div>
-        <div><small>HELD-OUT VARIANCE REMOVED</small><strong>{pct(a.best?.varianceRemoved)}</strong>25% minimum · {a.best?.decay.status}</div>
+      <div id="decision" className={'readout'+(!rec?' blocked':'')} aria-live="polite">
+        <div><small>{!rec?'BLOCKED BY POLICY':'SELECTED PLAN'}</small><strong>{rec?.label??'No protection passes'}</strong>{rec?'Estimated cost '+usd(rec.costUsd,false):'Sales locked and proxy rejected'}</div>
+        <div><small>HELD-OUT VARIANCE REMOVED</small><strong className={broken?'failed':''}>{pct(a.best?.varianceRemoved)}</strong>25% minimum · {a.best?.decay.status}</div>
       </div>
       <div className="resultGrid"><div className="impact" aria-live="polite">
         <small>30-DAY DOWNSIDE · 95% MODEL ESTIMATE</small>
@@ -1524,7 +1625,7 @@ function Lab({close}:{close:()=>void}){
       </div>
       <PairPlot a={a}/></div>
       <p>{a.best?.decay.note}.</p>
-      <div className="labactions"><button className="btn" onClick={advance}>{next} →</button><button className="btn sm" onClick={()=>downloadEvidence(a)}>Download simulated evidence</button><button className="btn sm" onClick={()=>window.print()}>Print brief</button></div>
+      <div className="labactions"><button className="btn" onClick={advance}>{next} →</button><button className="btn sm" onClick={()=>jump('shock')}>Stress test ↓</button><button className="btn sm" onClick={()=>downloadEvidence(a)}>Download simulated evidence</button><button className="btn sm" onClick={()=>window.print()}>Print brief</button></div>
     </div>
     <div className="card section"><h3>Decision record · simulated inputs</h3><h2>Which plans pass?</h2>
     <p className="sub">Assumed annual borrowing rate 12% · 6 bps per trade · 10% daily volume participation. Ranked by modeled risk removed per dollar of cost. The unsigned demo file contains the simulated inputs and decisions for offline reproduction.</p>
@@ -1539,8 +1640,9 @@ function Lab({close}:{close:()=>void}){
 
 export default function App() {
   const [demo,setDemo]=useState(location.hash==='#demo')
+  const [execution,setExecution]=useState(false)
   const [configured,setConfigured]=useState<boolean|null>(location.protocol==='file:'?false:null)
-  useEffect(()=>{if(location.protocol!=='file:') fetch('/api/config',{signal: AbortSignal.timeout?.(15000)}).then(r=>r.ok?r.json():null).then(c=>setConfigured(c?.marketConfigured===true)).catch(()=>setConfigured(false))},[])
+  useEffect(()=>{if(location.protocol!=='file:') fetch('/api/config',{signal: AbortSignal.timeout?.(15000)}).then(r=>r.ok?r.json():null).then(c=>{setConfigured(c?.marketConfigured===true);setExecution(c?.liveExecution===true)}).catch(()=>setConfigured(false))},[])
   useEffect(()=>{const sync=()=>{setDemo(location.hash==='#demo');window.scrollTo(0,0)}
     window.addEventListener('hashchange',sync)
     return ()=>window.removeEventListener('hashchange',sync)},[])
@@ -1551,7 +1653,7 @@ export default function App() {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [sel, setSel] = useState('')
-  const [sessions, setSessions] = useState<Saved[]>(loadSessions)
+  const [sessions, setSessions] = useState<Saved[]>(()=>location.protocol==='file:'?[]:loadSessions())
   const [startBusy, setStartBusy] = useState(false)
   const resultsRef = useRef<HTMLDivElement>(null)
   const sessionsRef = useRef<HTMLDivElement>(null)
@@ -1570,7 +1672,7 @@ export default function App() {
       else if (acc.address !== conn.account.address) setConn({ wallet: conn.wallet, account: acc })
     })
   }, [conn])
-  useEffect(() => saveSessions(sessions), [sessions])
+  useEffect(() => {if(location.protocol!=='file:')saveSessions(sessions)}, [sessions])
   // A confirmation covers exactly the mandate it was given for: any change to a limit, the position or the text clears it.
   const mandateKey = JSON.stringify([ask.mint, ask.amount, ask.mode, ask.horizonDays, ask.maxExitSlippagePct, ask.maxCollateralUsd, ask.minEffectivenessPct, ask.carryPctYear, ask.maxTotalCostUsd, ask.maxLeverage, ask.allowSelling, ask.allowHedging, ask.mandateText, ask.participation, ask.feeBps, ask.lookbackDays])
   const lastKey = useRef(mandateKey)
@@ -1582,6 +1684,7 @@ export default function App() {
   }, [mandateKey, ask.mandateConfirmed])
   // Saved sessions older than 6 hours are re-checked when the app opens (on request, not in the background).
   useEffect(() => {
+    if(location.protocol==='file:')return
     for (const x of loadSessions())
       if (Date.now() - x.check.checkedAt > 6 * 3600000)
         api.sessionCheck(x.token).then(
@@ -1629,7 +1732,7 @@ export default function App() {
       if (id!==generation.current) return
       setRes(r)
       setSel(r.best?.symbol ?? r.hedges.find((h) => !h.insufficient)?.symbol ?? '')
-      setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+      requestAnimationFrame(()=>{if(resultsRef.current)jump('summary')})
     } catch (e) {
       if (id===generation.current) setErr(e instanceof ApiError ? e.message : 'Something went wrong')
     } finally {
@@ -1642,7 +1745,7 @@ export default function App() {
     try {
       const r = await api.sessionCreate({ ...body(), startDaysAgo })
       setSessions((l) => [{ token: r.token, check: r.check }, ...l.filter((x) => x.check.id !== r.check.id)].slice(0, 10))
-      setTimeout(() => sessionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+      requestAnimationFrame(()=>{if(sessionsRef.current)jump('sessions')})
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Could not start the session')
     } finally {
@@ -1655,22 +1758,33 @@ export default function App() {
     <>
       <div className="wrap">
         <header className="top">
-          <a className="brand" href="#">
+          <a className="brand" href="#" aria-label="UNSHORTABLE home">
             <img className="mark" src="/logo.png" alt="UNSHORTABLE logo" />
             <span className="word">UNSHORTABLE</span>
-            <span className="tagline">Hedge what you can't sell. Know when you shouldn't.</span>
           </a>
-          {configured && !demo && <WalletButton conn={conn} setConn={setConn} />}
+          {!demo && <div className="topActions">
+            {sessions.length>0 && <button className="navBtn" onClick={()=>jump('sessions')}>Sessions ({sessions.length})</button>}
+            <Attribution/>
+            {configured&&<span className={'mode'+(execution?' real':'')}>{execution?'Live orders enabled':'Paper mode'}</span>}
+            {configured && <WalletButton conn={conn} setConn={setConn} />}
+          </div>}
         </header>
         {demo?<Lab close={()=>location.hash=''}/>:<>
         <section className="hero">
-          <div className="eyebrow">Solana / Treasury risk desk</div>
-          <h1>Too big to sell. Too small to short.</h1>
-          <p className="lede">Price your exit with Jupiter. Test six hedges against CoinGecko history and see which plans fit your limits.</p>
-          {configured && ask===DEFAULT && !conn && <button className="btn accent fast" disabled={busy} onClick={quickRun}>Analyze $25k POPCAT →</button>}
-          <button className="btn" onClick={()=>location.hash='demo'}>Try the $100k simulation →</button> <span className="small">Synthetic data · no wallet needed</span>
+          <div className="pitch">
+            <div className="eyebrow">Solana treasury risk desk</div>
+            <h1>Too big to sell.<br/><em>Too small to short.</em></h1>
+            <p className="lede">Price your exit on Jupiter. Test six hedges against CoinGecko history and see when a hedge adds risk.</p>
+            <div className="calls">
+              {configured && !conn && ask===DEFAULT && <button className="btn accent fast" disabled={busy} onClick={quickRun}>Analyze $25k POPCAT</button>}
+              {configured && (conn || ask!==DEFAULT) && <button className="btn accent" onClick={()=>jump('position')}>Edit position ↓</button>}
+              <button className={'btn '+(configured?'ghost':'accent')} onClick={()=>location.hash='demo'}>Try the $100k simulation</button>
+            </div>
+            <div className="hint"><span>{configured&&!execution&&<span className="smallMode">Paper mode · </span>}No wallet needed.</span>{configured&&<button className="skip" onClick={()=>jump('position')}>Use my own token ↓</button>}</div>
+          </div>
+          <Preview/>
         </section>
-        <div ref={sessionsRef}>
+        <div ref={sessionsRef} id="sessions">
           {sessions.map((x) => (
             <SessionPanel
               key={x.check.id}
@@ -1680,16 +1794,17 @@ export default function App() {
             />
           ))}
         </div>
-        {configured===null?<div className="notice">Checking market connections…</div>:configured?<AskCard ask={ask} setAsk={setAsk} holdings={holdings} onRun={() => run()} busy={busy} />:<div className="notice">Live analysis is offline. The simulation above runs without keys. Live analysis needs a connected backend with both provider keys.</div>}
-        {err && <div className="err section">{err}</div>}
+        {configured===null?<div className="notice">Checking market connections…</div>:configured?<AskCard ask={ask} setAsk={setAsk} holdings={holdings} onRun={() => run()} busy={busy} />:<div className="offline" role="status">Market analysis is offline. You can still explore all four simulation outcomes without a wallet.</div>}
+        {err && <div className="err section" role="alert" ref={el=>{if(el&&!el.dataset.seen){el.dataset.seen='1';el.scrollIntoView({block:'nearest'})}}}>{err} <button className="btn ghost sm" onClick={()=>jump('position')}>Check inputs</button> <button className="btn sm" onClick={()=>location.hash='demo'}>Open simulation</button></div>}
         {busy && (
-          <div className="loading">
+          <div className="loading" role="status" ref={el=>el?.scrollIntoView({block:'nearest'})}>
             <span className="spin" /> Pricing the exit, testing six hedges walk-forward on {ask.lookbackDays} days, replaying past windows…
           </div>
         )}
         {!res && !busy && <Landing />}
         {res && (
-          <div ref={resultsRef}>
+          <div ref={resultsRef} className="report" id="summary">
+            <DeskNav/>
             <Verdict a={res} />
             <section className="card resultGrid provenance">
               <div><h3>Decision inputs · {new Date(res.generatedAt).toISOString().slice(11,16)} UTC</h3>
@@ -1697,7 +1812,7 @@ export default function App() {
               <p><Attribution/> · {res.history.pool.name || short(res.history.pool.address)} · {date(res.history.from)} – {date(res.history.to)}</p>
               <p>{res.exit.curve.filter(q=>q.outUsd!=null&&!q.error).length} of {res.exit.curve.length} Jupiter quotes available. {res.ticket?.execution?.confirmedBy??'No venue confirmed for this ticket.'}</p>
               <button className="btn sm" onClick={()=>window.print()}>Print brief</button>{' '}
-              <button className="btn sm ghost" onClick={()=>document.querySelector('.method')?.scrollIntoView()}>Review evidence</button></div>
+              <button className="btn sm ghost" onClick={()=>jump('proof')}>Review evidence</button></div>
               <PairPlot a={res}/>
             </section>
             <OptionsCard a={res} />
@@ -1710,7 +1825,7 @@ export default function App() {
             <DecayCard a={res} />
             <HedgeFinder a={res} sel={sel} setSel={setSel} />
             <ReplayCard a={res} />
-            <div className="card section">
+            <div id="exitcurve" className="card section">
               <h3>
                 Exit curve <Tag kind="live" />
               </h3>

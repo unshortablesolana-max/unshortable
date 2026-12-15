@@ -2,7 +2,10 @@ FROM node:22.16.0-bookworm-slim AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
+COPY backend/src /backend/src
+COPY backend/scripts/examples.mjs /backend/scripts/examples.mjs
 COPY web/ ./
+RUN node /backend/scripts/examples.mjs --check
 RUN npm run build
 
 FROM node:22.16.0-bookworm-slim
