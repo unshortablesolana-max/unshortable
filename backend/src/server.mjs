@@ -71,7 +71,7 @@ export function createApp({ p, env = process.env, webDir = env.WEB_DIR || join(H
     const path = url.pathname
     if (req.method === 'GET' && path === '/api/health') return { ok: true, version: VERSION, time: clock() }
     if (req.method === 'GET' && path === '/api/config')
-      return { marketConfigured: Boolean(p || (env.COINGECKO_API_KEY?.trim() && env.JUPITER_API_KEY?.trim())), version: VERSION, ...svc.info(), hedges: HEDGES.map((h) => ({ symbol: h.symbol, jupiterPerps: !!h.custody })), defaults: { horizonDays: 30, lookbackDays: 180, participation: 0.1, feeBps: 6, maxExitSlippagePct: 10, minEffectivenessPct: 25 } }
+      return { marketConfigured: Boolean(p || (env.COINGECKO_API_KEY?.trim() && (env.JUPITER_API_KEY?.trim() || env.SWAP_PROVIDER === 'orca'))), swap: prov.swap ? { provider: prov.swap.provider, network: prov.swap.network } : null, version: VERSION, ...svc.info(), hedges: HEDGES.map((h) => ({ symbol: h.symbol, jupiterPerps: !!h.custody })), defaults: { horizonDays: 30, lookbackDays: 180, participation: 0.1, feeBps: 6, maxExitSlippagePct: 10, minEffectivenessPct: 25 } }
     if (req.method === 'GET' && path === '/api/search') return { results: await svc.search(url.searchParams.get('q')) }
     if (req.method === 'GET' && path === '/api/holdings') return { holdings: await svc.holdings(address(url.searchParams.get('owner') || '')) }
     if (req.method === 'GET' && path === '/api/slice/status') return svc.status(url.searchParams.get('signature'))

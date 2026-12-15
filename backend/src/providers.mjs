@@ -1,13 +1,15 @@
 // All network access. Keys stay here; nothing secret is returned to the browser.
 import { Fault, must, address, USDC } from './core.mjs'
 import { HEDGES, VENUE_PATTERN, JUPITER_PERPS_PROGRAM } from './hedges.mjs'
+import { orca } from './orca.mjs'
 
 const TOKEN_PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EH9SbSWm3StPdKVnXa1u']
 
 export function providers(env = {}, fetcher = fetch) {
   const cg = env.COINGECKO_API_KEY,
     jup = env.JUPITER_API_KEY,
-    rpc = env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
+    useOrca = env.SWAP_PROVIDER === 'orca',
+    rpc = env.SOLANA_RPC_URL || (useOrca && env.SOLANA_NETWORK !== 'mainnet' ? 'https://api.devnet.solana.com' : 'https://api.mainnet-beta.solana.com')
   const maxPerMinute = Number(env.UPSTREAM_MAX_PER_MINUTE || 300)
   let windowStart = Date.now(),
     used = 0,
@@ -245,5 +247,11 @@ export function providers(env = {}, fetcher = fetch) {
       return [...sum.values()]
     })
 
-  return { token, topPool, poolDaily, coinDaily, perpTickers, directPerps, perpsCustodies, tokensMulti, search, quote, execute, holdings, transaction, rpcCall }
+  // SWAP_PROVIDER=orca: quotes, orders and sends go through Orca Whirlpools (devnet-capable, no key) instead of Jupiter.
+  // Market data (CoinGecko) is unchanged. Only the RPC moves to the swap's cluster.
+  if (useOrca) {
+    const o = orca(env, rpcCall)
+    return { token, topPool, poolDaily, coinDaily, perpTickers, directPerps, perpsCustodies, tokensMulti, search, quote: o.quote, execute: o.execute, holdings, transaction, rpcCall, swap: { provider: 'orca', network: o.network, settleMint: o.quoteMint, tradedMint: (m) => o.traded(m)?.mint ?? null } }
+  }
+  return { token, topPool, poolDaily, coinDaily, perpTickers, directPerps, perpsCustodies, tokensMulti, search, quote, execute, holdings, transaction, rpcCall, swap: { provider: 'jupiter', network: 'mainnet', settleMint: USDC } }
 }
