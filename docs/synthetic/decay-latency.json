@@ -1,0 +1,47 @@
+{
+  "method": "incremental: one day revealed at a time",
+  "paths": 1000,
+  "days": 200,
+  "breakDay": 150,
+  "window": 60,
+  "rebalance": 30,
+  "scenarios": {
+    "stable": {
+      "falseBrokenShareOfMonitoredDays": 0,
+      "falseWarningShareOfMonitoredDays": 0.00041584158415841583,
+      "pathsWithAnyFalseBroken": 0
+    },
+    "collapse": {
+      "falseBrokenShareOfMonitoredDays": 0,
+      "falseWarningShareOfMonitoredDays": 0.0007,
+      "pathsWithAnyFalseBroken": 0,
+      "detectedBroken": 1,
+      "daysToBroken": {
+        "median": 19,
+        "p90": 25,
+        "max": 31
+      },
+      "daysToFirstWarning": {
+        "median": 13,
+        "p90": 19,
+        "max": 29
+      }
+    },
+    "reversal": {
+      "falseBrokenShareOfMonitoredDays": 0,
+      "falseWarningShareOfMonitoredDays": 0.0007,
+      "pathsWithAnyFalseBroken": 0,
+      "detectedBroken": 1,
+      "daysToBroken": {
+        "median": 10,
+        "p90": 15,
+        "max": 23
+      },
+      "daysToFirstWarning": {
+        "median": 6,
+        "p90": 10,
+        "max": 18
+      }
+    }
+  }
+}

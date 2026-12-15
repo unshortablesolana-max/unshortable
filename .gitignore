@@ -5,3 +5,5 @@ decay-latency.json
 dist
 data/
 backend/data/
+
+!docs/synthetic/decay-latency.json
