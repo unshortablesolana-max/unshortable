@@ -1656,7 +1656,7 @@ export default function App() {
       <div className="wrap">
         <header className="top">
           <a className="brand" href="#">
-            <span className="mark" />
+            <img className="mark" src="/logo.png" alt="UNSHORTABLE logo" />
             <span className="word">UNSHORTABLE</span>
             <span className="tagline">Hedge what you can't sell. Know when you shouldn't.</span>
           </a>

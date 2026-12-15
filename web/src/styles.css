@@ -27,8 +27,7 @@ a { color: inherit; }
 /* header */
 .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
-.mark { width: 26px; height: 26px; border-radius: 6px; background: var(--ink); position: relative; }
-.mark::after { content: ''; position: absolute; left: 6px; right: 6px; top: 11px; height: 4px; border-radius: 1px; background: var(--accent); }
+.mark { width: 32px; height: 32px; border-radius: 50%; display: block; }
 .word { font-weight: 800; letter-spacing: 0.14em; font-size: 15px; }
 .tagline { color: var(--muted); font-size: 13px; }
 @media (max-width: 720px) { .tagline { display: none; } }
