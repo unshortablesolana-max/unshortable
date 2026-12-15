@@ -384,7 +384,7 @@ export function evaluateStrategies(p) {
   add({ id: 'hold', label: 'Hold, unhedged', costUsd: 0, riskUsd: risk(p.sigmaDaily, H), days: 0, baseline: true })
 
   if (p.sellNow && Number.isFinite(p.sellNow.costUsd)) {
-    const o = { id: 'sell_now', label: 'Sell everything now', costUsd: p.sellNow.costUsd, riskUsd: 0, days: 0, reasons: [], assumptions: ['Live Jupiter quote; not guaranteed until executed'] }
+    const o = { id: 'sell_now', label: 'Sell everything now', costUsd: p.sellNow.costUsd, riskUsd: 0, days: 0, reasons: [], assumptions: ['Exit quote is indicative until execution'] }
     if (p.sellNow.costPct > m.maxExitSlippage) {
       o.state = 'rejected'
       o.reasons.push(`Exit cost ${pct(p.sellNow.costPct)} is above your ${pct(m.maxExitSlippage, 0)} limit`)

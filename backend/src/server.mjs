@@ -1,9 +1,11 @@
 // UNSHORTABLE HTTP server: JSON API under /api and the built web app. Node 22, no dependencies.
 import http from 'node:http'
+import { spawn } from 'node:child_process'
 import { readFile, stat } from 'node:fs/promises'
 import { join, normalize, extname, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Fault, must, address } from './core.mjs'
+import { quotePolicy } from './quote-policy.mjs'
 import { providers } from './providers.mjs'
 import { service } from './service.mjs'
 import { HEDGES } from './hedges.mjs'
@@ -71,7 +73,7 @@ export function createApp({ p, env = process.env, webDir = env.WEB_DIR || join(H
     const path = url.pathname
     if (req.method === 'GET' && path === '/api/health') return { ok: true, version: VERSION, time: clock() }
     if (req.method === 'GET' && path === '/api/config')
-      return { marketConfigured: Boolean(p || (env.COINGECKO_API_KEY?.trim() && (env.JUPITER_API_KEY?.trim() || env.SWAP_PROVIDER === 'orca'))), swap: prov.swap ? { provider: prov.swap.provider, network: prov.swap.network } : null, version: VERSION, ...svc.info(), hedges: HEDGES.map((h) => ({ symbol: h.symbol, jupiterPerps: !!h.custody })), defaults: { horizonDays: 30, lookbackDays: 180, participation: 0.1, feeBps: 6, maxExitSlippagePct: 10, minEffectivenessPct: 25 } }
+      return { marketConfigured: Boolean(p || (env.COINGECKO_API_KEY?.trim() && quotePolicy(env).ready)), swap: prov.swap ? { provider: prov.swap.provider, network: prov.swap.network } : null, paperQuoteProfile: quotePolicy(env).paper, version: VERSION, ...svc.info(), hedges: HEDGES.map((h) => ({ symbol: h.symbol, jupiterPerps: !!h.custody })), defaults: { horizonDays: 30, lookbackDays: 180, participation: 0.1, feeBps: 6, maxExitSlippagePct: 10, minEffectivenessPct: 25 } }
     if (req.method === 'GET' && path === '/api/search') return { results: await svc.search(url.searchParams.get('q')) }
     if (req.method === 'GET' && path === '/api/holdings') return { holdings: await svc.holdings(address(url.searchParams.get('owner') || '')) }
     if (req.method === 'GET' && path === '/api/slice/status') return svc.status(url.searchParams.get('signature'))
@@ -152,5 +154,13 @@ export function createApp({ p, env = process.env, webDir = env.WEB_DIR || join(H
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8787)
-  createApp().listen(port, () => console.log(`UNSHORTABLE on :${port}`))
+  createApp().listen(port, () => {
+    console.log(`UNSHORTABLE on :${port}`)
+    // Optional Render check for services without a shell. No public trigger or HTTP report.
+    if (process.env.RUN_LIVE_VALIDATION === '1' && process.env.LIVE_EXECUTION === '0') {
+      const job = spawn(process.execPath, [join(HERE, '../scripts/validate-live.mjs')], { stdio: 'inherit' })
+      job.on('error', () => console.error('Could not start live validation'))
+      job.on('exit', code => console.log(code === 0 ? 'Live validation passed' : 'Live validation incomplete. Check provider settings.'))
+    }
+  })
 }

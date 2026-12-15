@@ -8,8 +8,10 @@ services:
     envVars:
       - key: COINGECKO_API_KEY
         sync: false
-      - key: JUPITER_API_KEY
-        sync: false
+      - key: PAPER_QUOTE_PROVIDER
+        value: jupiter
+      - key: SOLANA_NETWORK
+        value: mainnet
       - key: ORDER_SECRET
         generateValue: true
       - key: SWAP_PROVIDER

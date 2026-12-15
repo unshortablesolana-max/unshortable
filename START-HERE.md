@@ -1,39 +1,29 @@
-# UNSHORTABLE 1.3.2 — developer handoff
+# Ship UNSHORTABLE in paper mode
 
-## UX update
+[App](https://unshortable.onrender.com/) · [2:36 walkthrough](docs/recording/UNSHORTABLE.mp4) · [Production checks](docs/RELEASE.md)
 
-This source includes the earlier CI repair. Build and deploy from this folder. Keep the evidence version at 1.3.2. The engine, signed data format and approval checks are unchanged. Deploy the API and frontend together with Jupiter in paper mode. Use the updated recording guide in docs/DEMO-SCRIPT.md and the matching 48-second captioned insert. The insert uses the simulation only.
+## Update the existing Render service
 
-For local UI checks after building, run `node backend/scripts/examples.mjs --test-server` in a separate terminal. With Python Playwright and Chromium installed, run `python scripts/ux-check.py`, `python scripts/browser.py` and `python scripts/demo-check.py`. The first two use synthetic providers on loopback. Do not expose that test server.
+1. Deploy the reviewed revision from this folder using the root Dockerfile. If this is a native Node service, use Node 24, build with `npm run build` and start with `npm start`.
+2. In **Environment**, retain the existing server-side CoinGecko Pro key and persistent random ORDER_SECRET. Set the following values explicitly on the service. Changes to render.yaml alone do not reset dashboard settings.
 
-## Fastest launch
+```dotenv
+LIVE_EXECUTION=0
+PAPER_QUOTE_PROVIDER=jupiter
+SWAP_PROVIDER=jupiter
+SOLANA_NETWORK=mainnet
+SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
+```
 
-From the repository root on Linux with Node 22.16.0 or Node 24.24.0, run `npm run build`, then `npm test`, then `npm start`. This also applies to GitHub source ZIPs. Default port 8787, or use the host's PORT. Open /#demo for the synthetic scenario. Open / for the desk. The offline HTML needs no server.
+A dedicated mainnet RPC is preferable under load. Remove any obsolete devnet overrides including PAPER_MAINNET_RPC_URL. A dedicated JUPITER_API_KEY is optional in this paper profile. Remove an invalid key rather than copying one from another product. Public Jupiter reads are paced at one start per 2.1 seconds, keyed reads at one per 1.05 seconds. Parallel identical reads share work. A rejected key is reported to the UI. No fallback changes provider or network mid-request.
 
-If pushing to GitHub, web/dist is intentionally ignored. Use Node 24 with build command `npm run build`, start command `npm start`, health path `/api/health`. Alternatively deploy the root Dockerfile via render.yaml. Do not deploy the synthetic test server. Use HTTPS.
+The Docker image defaults to the Jupiter paper profile even if a legacy SWAP_PROVIDER is left over. For an intentional Orca test deployment use PAPER_QUOTE_PROVIDER=native with a complete Orca configuration. The paper override never reroutes live transactions. Leave execution off on this service.
 
-### Server settings
+## Verify before submitting
 
-- COINGECKO_API_KEY — CoinGecko Pro with on-chain, market chart and derivative access
-- JUPITER_API_KEY — Jupiter swap quote access
-- ORDER_SECRET — generate once with `openssl rand -hex 32` and keep stable for signatures and paper sessions
-- SOLANA_RPC_URL — your mainnet RPC, optional public fallback
-- SWAP_PROVIDER=jupiter — use mainnet quotes for the paper desk. The experimental Orca adapter is not covered by the wallet and quote labels in this demo.
-- LIVE_EXECUTION=0 — keep off, no real orders. Leave FUNDING_UNITS_CONFIRMED unset unless checked.
-- For local use only, copy backend/.env.example to backend/.env. Never commit keys or put them in web/.
+* Set RUN_LIVE_VALIDATION=1 for one deployment with LIVE_EXECUTION=0. In Render logs, look for the final **18/18 passed** line. Remove RUN_LIVE_VALIDATION afterwards so cold starts do not repeat the requests. Alternatively, use `npm run validate:live` in the Render shell from /app for Docker or from the project root on native Node. No public endpoint triggers this check.
+* Open [config](https://unshortable.onrender.com/api/config). Require marketConfigured true, paperQuoteProfile true, swap.provider jupiter, swap.network mainnet and liveExecution false. Provider configuration alone does not prove quotes work.
+* Run `node scripts/smoke.mjs https://unshortable.onrender.com --case` from the source directory. It checks the deployed HTML, paper mode, four usable POPCAT quote sizes, slice, evidence signature and recomputation. Allow a cold host to start. The historical record and current quotes may differ.
+* Open the app while signed out, click **Analyze $25k POPCAT**, then **Exit curve**. Check all four proceeds. Use **Review evidence**, download and verify. Leave funding units unconfirmed unless separately established. No trade or wallet is needed.
 
-### Release checks
-
-1. Run `npm test`. From a second terminal run `node scripts/smoke.mjs https://YOUR-HOST` against the final site with no redirects. With no argument it checks localhost.
-2. Run `npm run validate:live` with the same server settings. Inside the Docker container run `npm run validate:live` from /app with a writable working directory for its report, or validate locally with the same settings. Live checks consume API credits. Health and configured keys alone do not establish provider access.
-3. Require 18/18 live checks before claiming a verified live case. Run `node scripts/smoke.mjs https://YOUR-HOST --case` to check the deployed analysis and independently verify its signature. Open /, click Analyze $25k POPCAT and export evidence. Start a paper session and reload. Record that result first. No wallet or real trade is necessary for this flow. Replace any failing market example with a supported mint and label it accurately.
-4. Show /#demo separately. Keep the synthetic banner visible. Follow the two action buttons. Download a simulated evidence file and run `node backend/scripts/verify-evidence.mjs FILENAME.json`. Expect intact, reproduced, unsigned. The export covers the policy decision, not the independent slider stress. For live files add `--key PUBLIC_KEY` from the deployed /api/config evidenceKey.
-5. Before submitting add public app, video and repository commit links to README. Check while signed out. Use the 48-second captioned simulation from this build inside the 2:36 recording script in docs. It is not the full entry.
-
-## Handoff
-
-Use docs/DEMO-SCRIPT.md or docs/UNSHORTABLE-1.3.2-Demo-Script.pdf. Only claim a live result you captured. The print brief is a decision record, not a trade receipt. The synthetic MP4 contains six captioned shots of the app, no audio. It starts at 01:36 in the edit. The standalone HTML does not provide live data. The sample PDF is from simulated data only.
-
-## Verification scope
-
-59 automated tests, 4 synthetic scenario replays, 3,000 seeded decay paths, production frontend build and Chromium checks. Demo widths 320, 390, 820 and 1440. Full UI using synthetic providers at 320, 390 and 1440. No live transaction. Two live checks passed (Solana RPC and Jupiter custody). Provider credentials were absent. Docker and Render were not run here. Treat the 95% downside as a model estimate. Reversal detection can lag.
+If a provider fails, check credentials, RPC network, availability and quota. A new market result can legitimately differ from the recording. Preserve the previous deployment settings privately for rollback. Do not publish secrets, sessions or .env files.

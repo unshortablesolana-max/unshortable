@@ -1,3 +1,4 @@
+import { quotePolicy, quoteQueue, quoteFailure } from './quote-policy.mjs'
 // All network access. Keys stay here; nothing secret is returned to the browser.
 import { Fault, must, address, USDC } from './core.mjs'
 import { HEDGES, VENUE_PATTERN, JUPITER_PERPS_PROGRAM } from './hedges.mjs'
@@ -6,10 +7,9 @@ import { orca } from './orca.mjs'
 const TOKEN_PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EH9SbSWm3StPdKVnXa1u']
 
 export function providers(env = {}, fetcher = fetch) {
-  const cg = env.COINGECKO_API_KEY,
-    jup = env.JUPITER_API_KEY,
-    useOrca = env.SWAP_PROVIDER === 'orca',
-    rpc = env.SOLANA_RPC_URL || (useOrca && env.SOLANA_NETWORK !== 'mainnet' ? 'https://api.devnet.solana.com' : 'https://api.mainnet-beta.solana.com')
+  const cg = env.COINGECKO_API_KEY?.trim()
+  const { key: jup, paper, orca: useOrca, rpc } = quotePolicy(env)
+  const schedule = quoteQueue(jup ? 1050 : 2100)
   const maxPerMinute = Number(env.UPSTREAM_MAX_PER_MINUTE || 300)
   let windowStart = Date.now(),
     used = 0,
@@ -26,6 +26,7 @@ export function providers(env = {}, fetcher = fetch) {
     active++
     try {
       const r = await fetcher(url, { ...opts, signal: AbortSignal.timeout(12000), redirect: 'error' })
+      if (!r.ok && url.startsWith('https://api.jup.ag/swap/v2/order?')) throw quoteFailure(r.status)
       if (!r.ok) throw new Fault('UPSTREAM', `Data provider unavailable (${r.status})`, 502)
       return await r.json()
     } catch (e) {
@@ -187,31 +188,39 @@ export function providers(env = {}, fetcher = fetch) {
 
   // Jupiter: quote (no taker) or signable order (with taker). Proceeds in USDC atomic units.
   async function quote(mint, amountAtomic, taker) {
-    must(jup, 'CONFIG', 'Jupiter key not configured on the server', 503)
+    must(!paper || !taker, 'PAPER_ONLY', 'Paper quotes cannot build orders', 403)
+    must(jup || paper, 'CONFIG', 'Jupiter key not configured on the server', 503)
     const qs = new URLSearchParams({ inputMint: mint, outputMint: USDC, amount: amountAtomic })
     if (taker) qs.set('taker', address(taker))
-    const r = await request('https://api.jup.ag/swap/v2/order?' + qs, { headers: { 'x-api-key': jup } })
+    const read = () => request('https://api.jup.ag/swap/v2/order?' + qs, { headers: jup ? { 'x-api-key': jup } : {} })
+    const r = taker ? await read() : await schedule(qs.toString(), read)
     must(
-      r && r.inputMint === mint && r.outputMint === USDC && r.inAmount === amountAtomic && /^\d+$/.test(String(r.outAmount)),
+      r && r.inputMint === mint && r.outputMint === USDC && r.inAmount === amountAtomic && typeof r.outAmount === 'string' &&
+      /^[1-9]\d{0,19}$/.test(r.outAmount) && BigInt(r.outAmount) <= 18446744073709551615n &&
+      (!r.swapMode || r.swapMode === 'ExactIn') && !r.errorCode,
       'QUOTE_INVALID',
       'No valid Jupiter route for this amount',
       422,
     )
+    must(typeof r.otherAmountThreshold === 'string' && /^[1-9]\d{0,19}$/.test(r.otherAmountThreshold) &&
+      BigInt(r.otherAmountThreshold) <= BigInt(r.outAmount), 'QUOTE_INVALID', 'Jupiter did not return a valid minimum output', 422)
     return {
       outAtomic: String(r.outAmount),
-      minOutAtomic: /^\d+$/.test(String(r.otherAmountThreshold)) ? String(r.otherAmountThreshold) : null,
+      minOutAtomic: r.otherAmountThreshold,
       router: r.router ?? null,
       transaction: typeof r.transaction === 'string' ? r.transaction : null,
       requestId: typeof r.requestId === 'string' ? r.requestId : null,
       fetchedAt: Date.now(),
     }
   }
-  const execute = (requestId, signedTransaction) =>
-    request('https://api.jup.ag/swap/v2/execute', {
+  const execute = async (requestId, signedTransaction) => {
+    must(!paper && jup, 'PAPER_ONLY', 'Execution is disabled for paper quotes', 403)
+    return request('https://api.jup.ag/swap/v2/execute', {
       method: 'POST',
       headers: { 'x-api-key': jup, 'content-type': 'application/json' },
       body: JSON.stringify({ requestId, signedTransaction }),
     })
+  }
 
   async function rpcCall(method, params, { nullable = false } = {}) {
     const r = await request(rpc, {

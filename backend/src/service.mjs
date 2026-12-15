@@ -193,7 +193,7 @@ export function service(p, now = () => Date.now(), opts = {}) {
         qtyAtomic,
         series,
         hedgeMeta,
-        quotes: { curve, slice },
+        quotes: { curve, slice, ...(p.swap ? { provider: p.swap.provider, network: p.swap.network } : {}) },
         fundingConfirmed,
         direct: directInfo,
         sources: [
@@ -203,7 +203,7 @@ export function service(p, now = () => Date.now(), opts = {}) {
           ...HEDGES.map((h) => `/coins/${h.coinId}/market_chart`),
           '/derivatives/exchanges/list',
           '/derivatives',
-          'Jupiter /swap/v2/order (quotes)',
+          p.swap?.provider === 'orca' ? 'Orca Whirlpools (' + p.swap.network + ')' : 'Jupiter /swap/v2/order (quotes)',
           'Solana RPC getMultipleAccounts (Jupiter Perps custody accounts)',
         ],
       },
@@ -359,7 +359,7 @@ export function service(p, now = () => Date.now(), opts = {}) {
     // The floor is the stricter of the two limits; the transaction's own worst case must stay above it.
     const floorUsd = Math.max(markUsd * (1 - c.maxCostPct), hasBudget ? markUsd - al.usd : -Infinity)
     const floorAtomic = BigInt(Math.max(0, Math.ceil(floorUsd * 1e6)))
-    must(q.minOutAtomic != null, 'MANDATE_BLOCKED', 'Jupiter did not state minimum proceeds, so your limit cannot be enforced. No order was built.', 422)
+    must(q.minOutAtomic != null, 'MANDATE_BLOCKED', 'The provider did not state minimum proceeds, so your limit cannot be enforced. No order was built.', 422)
     must(BigInt(q.minOutAtomic) >= floorAtomic, 'MANDATE_BLOCKED', `The order's slippage setting allows proceeds down to ${usd(Number(q.minOutAtomic) / 1e6)}, below your floor of ${usd(Number(floorAtomic) / 1e6)}${hasBudget ? ' (from your cost limits)' : ''}. No order was built.`, 422)
     const tx = split(q.transaction)
     const pk = decode58(taker)
