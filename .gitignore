@@ -1,0 +1,7 @@
+node_modules
+.env
+live-validation.json
+decay-latency.json
+dist
+data/
+backend/data/

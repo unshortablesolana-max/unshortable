@@ -1,0 +1,18 @@
+{
+ "sequences": 1000,
+ "steps": 40000,
+ "executed": 1010,
+ "refused": {
+  "ORDER_EXPIRED": 456,
+  "NO_APPROVAL": 1433,
+  "APPROVAL_EXPIRED": 892,
+  "WALLET_MISMATCH": 1110,
+  "MANDATE_BLOCKED": 6598,
+  "BUDGET_EXHAUSTED": 614,
+  "APPROVAL_USED": 216,
+  "TX_CHANGED": 88
+ },
+ "violations": [],
+ "maxBudgetUse": 0.9988839364621478,
+ "raceExecuted": 614
+}

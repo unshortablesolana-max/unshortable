@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: unshortable
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: COINGECKO_API_KEY
+        sync: false
+      - key: JUPITER_API_KEY
+        sync: false
+      - key: ORDER_SECRET
+        generateValue: true
+      - key: LIVE_EXECUTION
+        value: "0"
+      - key: SOLANA_RPC_URL
+        value: https://api.mainnet-beta.solana.com
