@@ -2,7 +2,7 @@
 
 Record the hosted market flow first. The position is hypothetical. Replace the bracketed cue. Insert the supplied silent, captioned simulation at 01:36.
 
-## 00:00–00:10 — Hook  /  Start on the hosted desk, with the headline visible.
+## 00:00–00:10 — Hook  /  Start on the hosted desk. Tap Link breaks in the simulated preview and show the rejected SOL hedge.
 
 You hold a token you can’t sell. You short SOL for protection. What happens when SOL goes up and your token goes down?
 
@@ -14,11 +14,11 @@ Let’s test a twenty-five-thousand-dollar POPCAT position on Solana. I’m usin
 
 CoinGecko supplies the token’s market price, pool history and daily prices for six potential hedges. We rank them on earlier data and grade them on later days. Recent deterioration can still disqualify a hedge.
 
-## 00:40–00:55 — Scroll to Exit curve. Point to the 10% and 100% points.
+## 00:40–00:55 — Select Exit curve in the report navigation. Point to the 10% and 100% points.
 
 A quoted price tells me what one token is worth. Jupiter shows what I could receive at four order sizes. The gap against CoinGecko shows why a large exit can change the decision.
 
-## 00:55–01:09 — Return to the verdict. Read the actual result. Show the venue source.
+## 00:55–01:09 — Select Verdict. Read the actual result. Show the venue source.
 
 Here’s what qualifies under this mandate. [Read the selected plan or the reason none passes.] A proxy can track well and still fail on cost, available collateral or venue checks.
 
@@ -26,7 +26,7 @@ Here’s what qualifies under this mandate. [Read the selected plan or the reaso
 
 I can download the decision and check it again. The server recomputes the outputs from the inputs, checks the hash and verifies the signature. That identifies the server that signed this record.
 
-## 01:24–01:36 — Select 14 days ago, then Start paper session. Show the first event.
+## 01:24–01:36 — Select Paper session, 14 days ago, then Start paper session. Show the first event.
 
 Now I can replay a paper plan from fourteen days ago. It uses the price history available then, with today’s liquidity assumptions. No trade was placed.
 

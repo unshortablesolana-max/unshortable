@@ -1,8 +1,14 @@
 # UNSHORTABLE 1.3.2 — developer handoff
 
+## UX update
+
+This source includes the earlier CI repair. Build and deploy from this folder. Keep the evidence version at 1.3.2. The engine, signed data format and approval checks are unchanged. Deploy the API and frontend together with Jupiter in paper mode. Use the updated recording guide in docs/DEMO-SCRIPT.md and the matching 48-second captioned insert. The insert uses the simulation only.
+
+For local UI checks after building, run `node backend/scripts/examples.mjs --test-server` in a separate terminal. With Python Playwright and Chromium installed, run `python scripts/ux-check.py`, `python scripts/browser.py` and `python scripts/demo-check.py`. The first two use synthetic providers on loopback. Do not expose that test server.
+
 ## Fastest launch
 
-Use the unzipped folder on a Node 24 host. The ZIP includes web/dist and the backend uses Node built-ins. Run `npm start` from the root. No installation or build is required for the ZIP. Default port 8787, or use the host's PORT. Open /#demo for the synthetic scenario. Open / for the desk. The offline HTML needs no server.
+From the repository root on Linux with Node 22.16.0 or Node 24.24.0, run `npm run build`, then `npm test`, then `npm start`. This also applies to GitHub source ZIPs. Default port 8787, or use the host's PORT. Open /#demo for the synthetic scenario. Open / for the desk. The offline HTML needs no server.
 
 If pushing to GitHub, web/dist is intentionally ignored. Use Node 24 with build command `npm run build`, start command `npm start`, health path `/api/health`. Alternatively deploy the root Dockerfile via render.yaml. Do not deploy the synthetic test server. Use HTTPS.
 
@@ -12,6 +18,7 @@ If pushing to GitHub, web/dist is intentionally ignored. Use Node 24 with build 
 - JUPITER_API_KEY — Jupiter swap quote access
 - ORDER_SECRET — generate once with `openssl rand -hex 32` and keep stable for signatures and paper sessions
 - SOLANA_RPC_URL — your mainnet RPC, optional public fallback
+- SWAP_PROVIDER=jupiter — use mainnet quotes for the paper desk. The experimental Orca adapter is not covered by the wallet and quote labels in this demo.
 - LIVE_EXECUTION=0 — keep off, no real orders. Leave FUNDING_UNITS_CONFIRMED unset unless checked.
 - For local use only, copy backend/.env.example to backend/.env. Never commit keys or put them in web/.
 
@@ -29,4 +36,4 @@ Use docs/DEMO-SCRIPT.md or docs/UNSHORTABLE-1.3.2-Demo-Script.pdf. Only claim a 
 
 ## Verification scope
 
-56 automated tests, 4 synthetic scenario replays, 3,000 seeded decay paths, production frontend build and Chromium checks. Demo widths 320, 390, 820 and 1440. Full UI using synthetic providers at 320, 390 and 1440. No live transaction. Two live checks passed (Solana RPC and Jupiter custody). Provider credentials were absent. Docker and Render were not run here. Treat the 95% downside as a model estimate. Reversal detection can lag.
+59 automated tests, 4 synthetic scenario replays, 3,000 seeded decay paths, production frontend build and Chromium checks. Demo widths 320, 390, 820 and 1440. Full UI using synthetic providers at 320, 390 and 1440. No live transaction. Two live checks passed (Solana RPC and Jupiter custody). Provider credentials were absent. Docker and Render were not run here. Treat the 95% downside as a model estimate. Reversal detection can lag.

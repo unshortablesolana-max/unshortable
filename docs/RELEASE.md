@@ -4,7 +4,7 @@
 
 ## Test status
 
-56 backend tests pass. The TypeScript and Vite production build passes. Four simulated mandate combinations have explicit decision assertions. Chromium was exercised at 320, 390 and 1440 px in the simulation. Full analysis, evidence export, altered-file rejection, 14-day paper sessions, reload and stale-result removal were checked at 390 and 1440 px with synthetic providers. No live wallet trade was attempted.
+59 backend tests pass. The TypeScript and Vite production build passes. Four simulated mandate combinations have explicit decision assertions. Chromium was exercised at 320, 390 and 1440 px in the simulation. Full analysis, evidence export, altered-file rejection, 14-day paper sessions, reload and stale-result removal were checked at 390 and 1440 px with synthetic providers. No live wallet trade was attempted.
 
 To repeat after web build, run `node backend/scripts/examples.mjs --test-server` in one terminal, then `python scripts/browser.py` in another with Python Playwright and Chromium installed. Set CHROME to a browser executable if necessary. The loopback test server supplies synthetic data to the ordinary app. Never deploy or present this test server as live. Rebuild the standalone demo with `python scripts/offline.py` after building web.
 

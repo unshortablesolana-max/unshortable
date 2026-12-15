@@ -27,7 +27,7 @@ with sync_playwright() as p:
             if n==2:page.get_by_text('Tracks SOL',exact=True).click()
         page.locator('input[aria-label="Proxy return"]').press('End')
         page.get_by_text('Exit demo',exact=True).click()
-        page.locator('.hero button').click()
+        page.get_by_role('button',name='Try the $100k simulation').click()
         page.locator('.impact').wait_for()
         assert not errors,errors
         page.close()
