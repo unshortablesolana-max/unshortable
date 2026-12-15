@@ -1,21 +1,31 @@
-# UNSHORTABLE 1.3.2 | Trading & Financial Markets
+# UNSHORTABLE · Trading & Financial Markets
 
-**Pitch** — When a treasury cannot sell its own token, a short on SOL might protect it or double its exposure. UNSHORTABLE tests the relationship, prices an exit and shows when neither meets the treasury’s rules.
+The recorded case uses the 1.3.2 decision engine. Market data, price timing, allowed costs and venue availability can change the chosen plan.
 
-## Test status
+## Reproduce the release checks
 
-59 backend tests pass. The TypeScript and Vite production build passes. Four simulated mandate combinations have explicit decision assertions. Chromium was exercised at 320, 390 and 1440 px in the simulation. Full analysis, evidence export, altered-file rejection, 14-day paper sessions, reload and stale-result removal were checked at 390 and 1440 px with synthetic providers. No live wallet trade was attempted.
+From a clean checkout with Node 22.16.0 or 24.24.0, run `npm run build`, then `npm test`. The build checks all four saved scenarios against the engine and runs TypeScript and Vite. For the standalone HTML use `python scripts/offline.py` after building.
 
-To repeat after web build, run `node backend/scripts/examples.mjs --test-server` in one terminal, then `python scripts/browser.py` in another with Python Playwright and Chromium installed. Set CHROME to a browser executable if necessary. The loopback test server supplies synthetic data to the ordinary app. Never deploy or present this test server as live. Rebuild the standalone demo with `python scripts/offline.py` after building web.
+With Python Playwright and Chromium installed, run `node backend/scripts/examples.mjs --test-server` in a separate terminal. Set CHROME to the browser executable if needed. This server supplies synthetic data on loopback. Never deploy it.
 
-## Before entering
+```sh
+python scripts/browser.py
+python scripts/ux-check.py
+python scripts/quote-check.py
+python scripts/demo-check.py
+node backend/scripts/decay-latency.mjs 1000
+```
 
-1. Under backend, copy .env.example to .env and configure CoinGecko Pro and Jupiter API keys, RPC URL and a random ORDER_SECRET. Keep live execution off. Use server secrets on the hosting service.
-2. Run npm run validate:live. Only 2 of 18 checks passed here, for Solana connectivity and Jupiter custody. No CoinGecko or Jupiter credentials were supplied. Require all checks to pass before showing a live case. Investigate provider failures or unsupported tokens without substituting simulations.
-3. Build the included Dockerfile from repo root. Serve the container over HTTPS on port 8787 or the host PORT. Check /api/health and /api/config then perform one real-data paper session. Do not enable selling for the hackathon.
-4. Use the [2:36 recording guide](DEMO-SCRIPT.md) with the 48-second synthetic insert. Record the hosted analysis and signed-file check yourself.
-5. Publish the public GitHub repo after checking eligibility and commit dates. Add app, video and commit links at the top of README. Verify all links signed out. Submit to the [Trading track](https://superteam.fun/earn/listing/long-tail-trading-and-financial-markets-with-coingecko-data/).
+The release candidate passed 66 Node tests, the production build and four fixture checks on Node 24.24.0. Chromium passed the evidence, changed-cost rejection, reload and paper-session flows at 320, 390 and 1440 px. Guided simulation, navigation, quote failure and refresh passed at 320, 390, 820 and 1440 px. The seeded monitor test ran 1,000 paths per regime. The median time to flag a reversal was 10 days. These are synthetic tests.
 
-## Interpretation
+## Public service
 
-The 95% measure is a normal approximation, not a worst-case cap. Simulated liquidation is approximate. The proxy may need more cash collateral than the original position. Fee assumptions, current liquidity and overlapping historical windows limit generalization. No automated perp execution is included.
+[Deployment steps](../START-HERE.md) cover the strict live checks. A local run without a CoinGecko Pro key did not pass. Only the deployed validator with the appropriate credentials and mainnet RPC can establish the service result. No wallet transaction was attempted.
+
+For diagnosis, `node scripts/check-quotes.mjs https://unshortable.onrender.com` verifies a fresh market record from the public host before asking the local Jupiter adapter to price the same amounts. This makes additional read-only provider requests. It reports the hosted and local counts separately. It does not replace the hosted smoke test or live validator.
+
+## Recorded case
+
+At 21:48 UTC on 15 December 2026 the public host supplied the signed POPCAT market inputs. That deployment used an incomplete Orca configuration. A local paper instance used the same token and hedge price series, queried mainnet RPC and obtained new Jupiter quotes for all four sizes. The decision file was signed by the local instance. A separate backdated paper session uses current liquidity assumptions. No historical order books or realized returns are claimed.
+
+The video has AI narration, edited loading time and a separately marked synthetic stress scenario. A signed record demonstrates consistency and the signing key. It cannot independently authenticate upstream prices.

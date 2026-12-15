@@ -1,6 +1,12 @@
 # UNSHORTABLE: hedge what you can't sell. Know when you shouldn't.
 
-**1.3.2 · UX update** · [Quick deploy](START-HERE.md) · [Offline simulation](UNSHORTABLE-demo.html) · Paper mode by default.
+[Open the app](https://unshortable.onrender.com/) · [Watch the 2:36 demo](docs/recording/UNSHORTABLE.mp4) · [Try the simulation](https://unshortable.onrender.com/#demo) · [Tested code 24514a8](https://github.com/unshortablesolana-max/unshortable/commit/24514a86109d7ebff1abeae433885e0d548ec70b)
+
+**A $25,000 POPCAT position. Sell now or split it?** In the recorded paper run, Jupiter quoted $24,832.41 for the full position. Two daily sales had an estimated cost of $134.40 against the CoinGecko market price, about $33 less than an immediate exit. Waiting leaves exposure to price moves and changing liquidity.
+
+The [recording](docs/RELEASE.md) uses a local paper build, a real CoinGecko snapshot and four Jupiter mainnet quotes. The $100,000 stress scenario is synthetic. No trade was placed.
+
+**Decision engine 1.3.2** · [Quick deploy](START-HERE.md) · [Offline simulation](UNSHORTABLE-demo.html) · Paper mode by default.
 
 **Trading & Financial Markets track · Solana · CoinGecko API**
 
@@ -10,7 +16,7 @@
 
 You hold a Solana long-tail token you can't short, and selling it all at once moves the price. Treasuries holding their own token, funds with unlocked allocations, contributors paid in tokens and LPs all face this. UNSHORTABLE turns a protection mandate into a decision it can prove, and refuses to execute anything the mandate rejects.
 
-1. **What does selling really cost?** Live Jupiter quotes for 10%, 25%, 50% and 100% of the position, against CoinGecko's market price.
+1. **What does selling really cost?** The paper desk requests Jupiter quotes at 10%, 25%, 50% and 100% of the position against CoinGecko’s market price. Missing prices stay unavailable.
 2. **Which liquid perp actually tracks it, and does it still?** SOL, BTC, ETH, JUP, WIF and BONK, tested walk-forward with no look-ahead. Instruments are **ranked on the older half** of the test and **graded on the newer, held-out half**, with recent stability and feasibility checks that can affect the final selection. A decay monitor rejects a hedge that stopped working, even when its long-run history looks good.
 3. **What does my mandate allow?** Limits are written in plain English or set field by field: max exit cost, max collateral, max leverage, max total cost, minimum variance removed, carry rate, and whether selling and hedging are allowed at all. Every strategy (hold, sell now, sell slowly, hedge, hedge while selling) is measured over the same horizon and marked **policy passed**, **conditional** or **rejected**, with its reasons and the source of each cost input (live quote, historical data, your setting, your rate, venue data, assumed).
 4. **Can it act safely?** Only a selling strategy that passes the policy gets a sell approval. The approval is signed by the server and bound to the token, the exact slice, the wallet and both cost limits: the percentage limit and this order's share of the dollar budget. An order dies with its approval, a second order from the same approval replaces the first, and the approval is used up at execution, recorded on disk before the swap is sent. The order is rebuilt on a fresh quote and refused if it breaks the limit, and its settlement is read back from the chain. **Real selling is off unless the operator turns it on.**
@@ -19,7 +25,7 @@ You hold a Solana long-tail token you can't short, and selling it all at once mo
 
 ## Run the demo
 
-From a Git clone or GitHub ZIP on Linux with Node 22.16.0 or 24.24.0, run `npm run build`, then `npm test`, then `npm start`. Open http://localhost:8787/#demo. No credentials are required for the simulation. The live desk needs the two provider keys described in Setup. Real trading is off by default.
+From a Git clone or GitHub ZIP on Linux with Node 22.16.0 or 24.24.0, run `npm run build`, then `npm test`, then `npm start`. Open http://localhost:8787/#demo. No credentials are required for the simulation. For current data, configure CoinGecko Pro and the Jupiter paper profile in [Setup](START-HERE.md). Real trading is off by default.
 
 **For reviewers** · [Recording guide](docs/DEMO-SCRIPT.md) · [Seeded market and safety tests](docs/synthetic/simulations.md) · [Example decision brief](docs/Example-Brief.pdf)
 
@@ -95,9 +101,9 @@ Requirements: Node 22.16+.
 # backend
 cd backend
 npm ci
-cp .env.example .env        # set COINGECKO_API_KEY, JUPITER_API_KEY, SOLANA_RPC_URL, ORDER_SECRET (and TRUST_PROXY behind a load balancer)
+cp .env.example .env        # set COINGECKO_API_KEY, SOLANA_RPC_URL, ORDER_SECRET and optional JUPITER_API_KEY (and TRUST_PROXY behind a load balancer)
                             # real selling also needs LIVE_EXECUTION=1 and STATE_FILE; leave it off until it has been tested
-npm test                    # 59 tests
+npm test                    # 66 tests
 npm run validate:live       # 18 strict live checks; writes live-validation.json; exits non-zero on any failure
 
 # web
