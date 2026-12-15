@@ -189,6 +189,11 @@ export type Approval = { strategy: Option['id']; amountAtomic: string; maxCostPc
 export type Holding = { mint: string; symbol: string | null; name: string | null; image: string | null; qty: number; priceUsd: number | null; valueUsd: number | null }
 export type SearchResult = { mint: string; symbol: string; name: string; liquidityUsd: number; image: string | null }
 
+export type LiveWindow = { priceChange: number | null; volumeChange: number | null; liquidityChange: number | null; holderChange: number | null; buyVolume: number | null; sellVolume: number | null; numBuys: number | null; numSells: number | null; numTraders: number | null; numNetBuyers: number | null; numOrganicBuyers: number | null }
+export type LiveToken = { mint: string; name: string | null; symbol: string | null; icon: string | null; usdPrice: number | null; liquidityUsd: number | null; marketCapUsd: number | null; fdvUsd: number | null; holderCount: number | null; organicScore: number | null; organicScoreLabel: string | null; verified: boolean; tags: string[]; audit: { mintAuthorityDisabled: boolean | null; freezeAuthorityDisabled: boolean | null; topHoldersPercentage: number | null } | null; stats: Record<'m5' | 'h1' | 'h6' | 'h24', LiveWindow | null> }
+export type LivePrice = { usdPrice: number; change24h: number | null }
+export type LiveSnapshot = { at: number; token: LiveToken | null; price: LivePrice | null; hedges: ({ symbol: string; mint: string } & (LivePrice | { usdPrice: null; change24h: null }))[] }
+
 export class ApiError extends Error {
   code: string
   constructor(code: string, message: string) {
@@ -208,6 +213,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return j as T
 }
 export const api = {
+  live: (mint?: string | null) => call<LiveSnapshot>('/api/live' + (mint ? '?mint=' + encodeURIComponent(mint) : '')),
   analyze: (b: Record<string, unknown>) => call<Analysis>('/api/analyze', b),
   search: (q: string) => call<{ results: SearchResult[] }>('/api/search?q=' + encodeURIComponent(q)),
   holdings: (owner: string) => call<{ holdings: Holding[] }>('/api/holdings?owner=' + owner),

@@ -3,6 +3,7 @@ import { api, ApiError, type Analysis, type Holding, type Option, type SearchRes
 import { Frontier, Scatter, ExitCurve, Spark, DecayChart, NetChart } from './charts'
 import { usd, pct, price, qty, short, date, num } from './format'
 import { EXAMPLES, COINGECKO_API_URL } from './config'
+import { useLive, LiveTicker, LiveMarket } from './live'
 import { solanaWallets, onWalletsChanged, connect, disconnect, signTransaction, fromBase64, toBase64, walletError, onAccountChange, type Wallet, type WalletAccount } from './wallet'
 
 const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
@@ -1676,7 +1677,9 @@ export default function App() {
   const [source,setSource]=useState('Market')
   const [execution,setExecution]=useState(false)
   const [configured,setConfigured]=useState<boolean|null>(location.protocol==='file:'?false:null)
-  useEffect(()=>{if(location.protocol!=='file:') fetch('/api/config',{signal: AbortSignal.timeout?.(15000)}).then(r=>r.ok?r.json():null).then(c=>{setSource(c?.swap?.provider==='orca'?'Orca '+(c.swap.network==='devnet'?'devnet':'mainnet'):c?.swap?.provider==='jupiter'?'Jupiter':'Market');setConfigured(c?.marketConfigured===true);setExecution(c?.liveExecution===true)}).catch(()=>setConfigured(false))},[])
+  const [liveOn,setLiveOn]=useState(false)
+  const [focus,setFocus]=useState<string|null>(null)
+  useEffect(()=>{if(location.protocol!=='file:') fetch('/api/config',{signal: AbortSignal.timeout?.(15000)}).then(r=>r.ok?r.json():null).then(c=>{setSource(c?.swap?.provider==='orca'?'Orca '+(c.swap.network==='devnet'?'devnet':'mainnet'):c?.swap?.provider==='jupiter'?'Jupiter':'Market');setConfigured(c?.marketConfigured===true);setExecution(c?.liveExecution===true);setLiveOn(c?.liveConfigured===true)}).catch(()=>setConfigured(false))},[])
   useEffect(()=>{const sync=()=>{setDemo(location.hash==='#demo');window.scrollTo(0,0)}
     window.addEventListener('hashchange',sync)
     return ()=>window.removeEventListener('hashchange',sync)},[])
@@ -1690,6 +1693,8 @@ export default function App() {
   const [sessions, setSessions] = useState<Saved[]>(()=>location.protocol==='file:'?[]:loadSessions())
   const [startBusy, setStartBusy] = useState(false)
   const resultsRef = useRef<HTMLDivElement>(null)
+  const liveMint = res?.token.mint ?? (ask.mint || focus || EXAMPLES[0].mint)
+  const live = useLive(liveMint, liveOn && !demo)
   const sessionsRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -1818,6 +1823,7 @@ export default function App() {
           </div>
           <Preview/>
         </section>
+        {liveOn && <LiveTicker live={live} active={liveMint} onPick={(m)=>{setFocus(m);if(ask.mint||res)setAsk(DEFAULT)}} />}
         <div ref={sessionsRef} id="sessions">
           {sessions.map((x) => (
             <SessionPanel
@@ -1829,6 +1835,7 @@ export default function App() {
           ))}
         </div>
         {configured===null?<div className="notice">Checking market connections…</div>:configured?<AskCard ask={ask} setAsk={setAsk} holdings={holdings} onRun={() => run()} busy={busy} />:<div className="offline" role="status">Market analysis is offline. You can still explore all four simulation outcomes without a wallet.</div>}
+        {liveOn && <LiveMarket live={live} mint={liveMint} positionUsd={res?.token.mint === liveMint ? res.position.valueUsd : null} refPrice={res?.token.mint === liveMint ? res.token.priceUsd : null} />}
         {err && <div className="err section" role="alert" ref={el=>{if(el&&!el.dataset.seen){el.dataset.seen='1';el.scrollIntoView({block:'nearest'})}}}>{err} <button className="btn ghost sm" onClick={()=>jump('position')}>Check inputs</button> <button className="btn sm" onClick={()=>location.hash='demo'}>Open simulation</button></div>}
         {busy && (
           <div className="loading" role="status" ref={el=>el?.scrollIntoView({block:'nearest'})}>

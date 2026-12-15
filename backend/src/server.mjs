@@ -73,9 +73,13 @@ export function createApp({ p, env = process.env, webDir = env.WEB_DIR || join(H
     const path = url.pathname
     if (req.method === 'GET' && path === '/api/health') return { ok: true, version: VERSION, time: clock() }
     if (req.method === 'GET' && path === '/api/config')
-      return { marketConfigured: Boolean(p || (env.COINGECKO_API_KEY?.trim() && quotePolicy(env).ready)), swap: prov.swap ? { provider: prov.swap.provider, network: prov.swap.network } : null, paperQuoteProfile: quotePolicy(env).paper, version: VERSION, ...svc.info(), hedges: HEDGES.map((h) => ({ symbol: h.symbol, jupiterPerps: !!h.custody })), defaults: { horizonDays: 30, lookbackDays: 180, participation: 0.1, feeBps: 6, maxExitSlippagePct: 10, minEffectivenessPct: 25 } }
+      return { liveConfigured: Boolean(p?.live || env.JUPITER_API_KEY?.trim()), marketConfigured: Boolean(p || (env.COINGECKO_API_KEY?.trim() && quotePolicy(env).ready)), swap: prov.swap ? { provider: prov.swap.provider, network: prov.swap.network } : null, paperQuoteProfile: quotePolicy(env).paper, version: VERSION, ...svc.info(), hedges: HEDGES.map((h) => ({ symbol: h.symbol, jupiterPerps: !!h.custody })), defaults: { horizonDays: 30, lookbackDays: 180, participation: 0.1, feeBps: 6, maxExitSlippagePct: 10, minEffectivenessPct: 25 } }
     if (req.method === 'GET' && path === '/api/search') return { results: await svc.search(url.searchParams.get('q')) }
     if (req.method === 'GET' && path === '/api/holdings') return { holdings: await svc.holdings(address(url.searchParams.get('owner') || '')) }
+    if (req.method === 'GET' && path === '/api/live') {
+      must(prov.live, 'CONFIG', 'Live market data is not available on this server', 503)
+      return prov.live.snapshot(url.searchParams.get('mint') || null)
+    }
     if (req.method === 'GET' && path === '/api/slice/status') return svc.status(url.searchParams.get('signature'))
     must(req.method === 'POST', 'NOT_FOUND', 'Not found', 404)
     if (path === '/api/evidence/verify') return svc.verify(await body(req, 4 * 1024 * 1024))

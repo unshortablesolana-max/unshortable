@@ -557,3 +557,81 @@ input[type=checkbox],input[type=range],summary{cursor:pointer}
 #exitcurve .btn{margin-top:14px}
 @media(max-width:880px){.sizes{grid-template-columns:repeat(2,minmax(0,1fr))}.sizes>div{padding:12px}}
 @media(max-width:540px){#exitcurve .chart{display:none}.sizes>div{padding:9px}.sizes strong{font-size:15px}.sizes span{font-size:12px}}
+/* live market (Jupiter) */
+.up { color: var(--good); }
+.down { color: var(--bad); }
+.chg { font-weight: 700; font-variant-numeric: tabular-nums; }
+.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--good); margin-right: 6px; vertical-align: 1px; box-shadow: 0 0 0 0 rgba(14,124,85,.5); animation: livepulse 1.8s infinite; }
+.live-dot.off { background: var(--muted); animation: none; }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(14,124,85,.45); } 70% { box-shadow: 0 0 0 8px rgba(14,124,85,0); } 100% { box-shadow: 0 0 0 0 rgba(14,124,85,0); } }
+.flash-up { animation: fup .9s ease; }
+.flash-down { animation: fdown .9s ease; }
+@keyframes fup { 0% { background: var(--good-soft); color: var(--good); } 100% { background: transparent; } }
+@keyframes fdown { 0% { background: #fdecea; color: var(--bad); } 100% { background: transparent; } }
+
+.ticker { margin: 0 0 22px; }
+.tk-head { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
+.tk-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+@media (max-width: 900px) { .tk-row { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 520px) { .tk-row { grid-template-columns: repeat(2, 1fr); } }
+.tk { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; transition: border-color .2s; }
+.tk { text-align: left; cursor: pointer; font: inherit; color: inherit; width: 100%; }
+.tk:hover { border-color: var(--ink); }
+.tk.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tk-top, .tk-bot { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.tk-top { font-size: 13px; }
+.tk-top .chg { font-size: 12px; }
+.tk-bot .num { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+.mini { display: block; flex-shrink: 0; }
+.mini polyline { stroke: var(--muted); }
+.mini.up polyline { stroke: var(--good); }
+.mini.down polyline { stroke: var(--bad); }
+.mini-flat { stroke: var(--line); stroke-dasharray: 3 3; }
+
+.live-card h3 { line-height: 1.6; }
+@media (max-width: 640px) { .lm-id { align-items: flex-start; } .lm-id img { width: 36px; height: 36px; } .live-chart .tick { font-size: 22px; } }
+.lm-head { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+.lm-id { display: flex; gap: 14px; align-items: center; }
+.lm-id img { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line); }
+.lm-id h3 { margin-bottom: 4px; }
+.lm-badge { margin-left: 8px; vertical-align: 4px; font-family: var(--sans); }
+.lm-price { text-align: right; }
+.lm-price .big { border-radius: 8px; padding: 0 4px; display: inline-block; }
+.lm-grid { display: grid; grid-template-columns: 1fr 260px; gap: 22px; margin-top: 16px; align-items: center; }
+@media (max-width: 900px) { .lm-grid { grid-template-columns: 1fr; } .lm-price { text-align: left; } }
+.tick-wait { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 13px; background: var(--paper); border-radius: 12px; }
+.live-chart .live-line { stroke: var(--ink); }
+.live-chart.up .live-line { stroke: var(--good); }
+.live-chart.down .live-line { stroke: var(--bad); }
+.live-chart .live-pt { fill: var(--ink); }
+.live-chart.up .live-pt { fill: var(--good); }
+.live-chart.down .live-pt { fill: var(--bad); }
+.live-chart .pulse { transform-box: fill-box; transform-origin: center; animation: ptpulse 1.8s ease-out infinite; }
+@keyframes ptpulse { from { transform: scale(1); opacity: .6; } to { transform: scale(3.2); opacity: 0; } }
+.lbl-sm { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
+.cbars { display: grid; gap: 10px; }
+.cbar { display: grid; grid-template-columns: 34px 1fr 64px; gap: 8px; align-items: center; font-size: 13px; }
+.cbar-k { color: var(--muted); font-weight: 700; }
+.cbar-v { text-align: right; }
+.cbar-track { position: relative; height: 10px; background: var(--paper); border-radius: 999px; overflow: hidden; }
+.cbar-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #cfcbbf; }
+.cbar-fill { position: absolute; top: 0; bottom: 0; border-radius: 999px; transition: width .5s ease; }
+.cbar-fill.up { background: var(--good); }
+.cbar-fill.down { background: var(--bad); }
+.lm-stats { margin-top: 18px; }
+.lm-flow { margin-top: 18px; }
+.lm-flow-head { justify-content: space-between; margin-bottom: 10px; }
+.lm-flow-head .lbl-sm { margin: 0; }
+.pr-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--paper); }
+.pr-buy { background: var(--good); transition: width .5s ease; }
+.pr-sell { background: var(--bad); transition: width .5s ease; }
+.pr-legend { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; font-weight: 650; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.lm-mini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+@media (max-width: 720px) { .lm-mini { grid-template-columns: repeat(2, 1fr); } }
+.lm-mini > div { background: var(--paper); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.lm-mini .k { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 700; }
+.lm-mini b { font-size: 18px; }
+.lm-mini span.chg { font-size: 12px; }
+.lm-audit { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.lm-note { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .live-dot, .live-chart .pulse, .flash-up, .flash-down { animation: none; } }

@@ -3,6 +3,7 @@ import { quotePolicy, quoteQueue, quoteFailure } from './quote-policy.mjs'
 import { Fault, must, address, USDC } from './core.mjs'
 import { HEDGES, VENUE_PATTERN, JUPITER_PERPS_PROGRAM } from './hedges.mjs'
 import { orca } from './orca.mjs'
+import { jupiterLive } from './jupiter.mjs'
 
 const TOKEN_PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EH9SbSWm3StPdKVnXa1u']
 
@@ -256,11 +257,13 @@ export function providers(env = {}, fetcher = fetch) {
       return [...sum.values()]
     })
 
+  const live = jupiterLive(jup, request, cached)
+
   // SWAP_PROVIDER=orca: quotes, orders and sends go through Orca Whirlpools (devnet-capable, no key) instead of Jupiter.
   // Market data (CoinGecko) is unchanged. Only the RPC moves to the swap's cluster.
   if (useOrca) {
     const o = orca(env, rpcCall)
-    return { token, topPool, poolDaily, coinDaily, perpTickers, directPerps, perpsCustodies, tokensMulti, search, quote: o.quote, execute: o.execute, holdings, transaction, rpcCall, swap: { provider: 'orca', network: o.network, settleMint: o.quoteMint, tradedMint: (m) => o.traded(m)?.mint ?? null } }
+    return { token, topPool, poolDaily, coinDaily, perpTickers, directPerps, perpsCustodies, tokensMulti, search, live, quote: o.quote, execute: o.execute, holdings, transaction, rpcCall, swap: { provider: 'orca', network: o.network, settleMint: o.quoteMint, tradedMint: (m) => o.traded(m)?.mint ?? null } }
   }
-  return { token, topPool, poolDaily, coinDaily, perpTickers, directPerps, perpsCustodies, tokensMulti, search, quote, execute, holdings, transaction, rpcCall, swap: { provider: 'jupiter', network: 'mainnet', settleMint: USDC } }
+  return { token, topPool, poolDaily, coinDaily, perpTickers, directPerps, perpsCustodies, tokensMulti, search, live, quote, execute, holdings, transaction, rpcCall, swap: { provider: 'jupiter', network: 'mainnet', settleMint: USDC } }
 }
