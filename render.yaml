@@ -12,6 +12,8 @@ services:
         sync: false
       - key: ORDER_SECRET
         generateValue: true
+      - key: SWAP_PROVIDER
+        value: jupiter
       - key: LIVE_EXECUTION
         value: "0"
       - key: SOLANA_RPC_URL

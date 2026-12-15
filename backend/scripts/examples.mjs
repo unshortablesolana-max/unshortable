@@ -1,7 +1,7 @@
 import {compute, verifyEvidence} from '../src/engine.mjs'
 import {service} from '../src/service.mjs'
 import {DAY} from '../src/analytics.mjs'
-import {writeFileSync} from 'node:fs'
+import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
 const MINT = '7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr'
@@ -65,4 +65,12 @@ assert.deepEqual(evidence.outputs,a.evidence.outputs)
 assert.ok(verifyEvidence(evidence).reproduced)
 cases.push({evidence,generatedAt:NOW,best,options,ticket,position,params,hedges:[{symbol:h.symbol,grade:h.grade,decay:h.decay,walkForward:{timeline:h.walkForward.timeline,rolling:h.walkForward.rolling}}],mandate,replay,token})
 }
-writeFileSync(new URL('../../web/src/examples.json',import.meta.url),JSON.stringify(cases))
+const path = new URL('../../web/src/examples.json', import.meta.url)
+const generated = JSON.stringify(cases)
+if (process.argv.includes('--check')) {
+  assert.ok(readFileSync(path, 'utf8') === generated,
+    'Saved examples differ from the current engine. Reproduce on the CI Node version and review any changes before regenerating.')
+  console.log('PASS: all four saved examples match exactly')
+} else {
+  writeFileSync(path, generated)
+}

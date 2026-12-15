@@ -1,8 +1,12 @@
 # UNSHORTABLE: hedge what you can't sell. Know when you shouldn't.
 
-**1.3.2** · [Quick deploy](START-HERE.md) · [Offline simulation](UNSHORTABLE-demo.html) · Paper mode by default.
+**1.3.2 · UX update** · [Quick deploy](START-HERE.md) · [Offline simulation](UNSHORTABLE-demo.html) · Paper mode by default.
 
 **Trading & Financial Markets track · Solana · CoinGecko API**
+
+**Try it in 30 seconds.** Select **Link breaks** on the home chart. The simulated SOL hedge changes from passing to rejected. Open **Try the $100k simulation**, choose **2 Break**, then **3 Sell** to see how permission to sell changes the decision. No wallet is needed. For a market case, use **Analyze $25k POPCAT** on a configured host. The position is hypothetical.
+
+[Watch the 48-second simulation](UNSHORTABLE-1.3.2-Simulation.mp4) · [Follow the recording guide](docs/DEMO-SCRIPT.md)
 
 You hold a Solana long-tail token you can't short, and selling it all at once moves the price. Treasuries holding their own token, funds with unlocked allocations, contributors paid in tokens and LPs all face this. UNSHORTABLE turns a protection mandate into a decision it can prove, and refuses to execute anything the mandate rejects.
 
@@ -15,7 +19,7 @@ You hold a Solana long-tail token you can't short, and selling it all at once mo
 
 ## Run the demo
 
-With Node 24, run `npm start` from the extracted release ZIP, then open http://localhost:8787/#demo. From a Git clone run `npm run build` first. No credentials are required for the simulation. The live desk needs the two provider keys described in Setup. Real trading is off by default.
+From a Git clone or GitHub ZIP on Linux with Node 22.16.0 or 24.24.0, run `npm run build`, then `npm test`, then `npm start`. Open http://localhost:8787/#demo. No credentials are required for the simulation. The live desk needs the two provider keys described in Setup. Real trading is off by default.
 
 **For reviewers** · [Recording guide](docs/DEMO-SCRIPT.md) · [Seeded market and safety tests](docs/synthetic/simulations.md) · [Example decision brief](docs/Example-Brief.pdf)
 
@@ -27,7 +31,7 @@ Open **UNSHORTABLE-demo.html** locally or watch [the captioned walkthrough](UNSH
 2. Select **Link breaks**. Only the final 14 daily relationships change. The last 30 days now show 48% more variance with the short. No active protection passes.
 3. Select **Selling allowed**. The model selects a 20-day exit. Use the stress controls to see how an adverse SOL move can compound a token loss.
 
-The four cases are computed at build preparation by the same analysis service with deterministic synthetic providers. Regenerate using `node backend/scripts/examples.mjs`. The sliders compute gross linear P&L interactively. They never issue an approval.
+The four cases are computed at build preparation by the same analysis service with deterministic synthetic providers. The build verifies the exact saved examples without rewriting them. For intentional updates, regenerate on Linux with Node 22.16.0 using `node backend/scripts/examples.mjs`, review the decisions and rerun tests. Run `npm run build` and `python scripts/offline.py` to refresh the standalone demo. The sliders compute gross linear P&L interactively. They never issue an approval.
 
 ![Locked treasury simulation](docs/preview/locked.png)
 ![Broken relationship](docs/preview/broken.png)
@@ -88,11 +92,12 @@ CoinGecko data drives every number except the exit quotes. All calls are made on
 Requirements: Node 22.16+.
 
 ```bash
-# backend (no dependencies)
+# backend
 cd backend
+npm ci
 cp .env.example .env        # set COINGECKO_API_KEY, JUPITER_API_KEY, SOLANA_RPC_URL, ORDER_SECRET (and TRUST_PROXY behind a load balancer)
                             # real selling also needs LIVE_EXECUTION=1 and STATE_FILE; leave it off until it has been tested
-npm test                    # 56 tests
+npm test                    # 59 tests
 npm run validate:live       # 18 strict live checks; writes live-validation.json; exits non-zero on any failure
 
 # web
