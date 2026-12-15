@@ -1,6 +1,6 @@
 # UNSHORTABLE: hedge what you can't sell. Know when you shouldn't.
 
-[Open the app](https://unshortable.onrender.com/) · [Watch the 2:36 demo](docs/recording/UNSHORTABLE.mp4) · [Try the simulation](https://unshortable.onrender.com/#demo) · [Submission commits](https://github.com/unshortablesolana-max/unshortable/commits/main/) · [Base revision 17d2615](https://github.com/unshortablesolana-max/unshortable/commit/17d2615d08d815fecca26990ff53532a8588179b)
+[Open the app](https://unshortable.onrender.com/) · [Watch the 2:36 demo](docs/recording/UNSHORTABLE.mp4) · [Try the simulation](https://unshortable.onrender.com/#demo) · [Tested code 24514a8](https://github.com/unshortablesolana-max/unshortable/commit/24514a86109d7ebff1abeae433885e0d548ec70b)
 
 **A $25,000 POPCAT position. Sell now or split it?** In the recorded paper run, Jupiter quoted $24,832.41 for the full position. Two daily sales had an estimated cost of $134.40 against the CoinGecko market price, about $33 less than an immediate exit. Waiting leaves exposure to price moves and changing liquidity.
 
