@@ -342,7 +342,8 @@ export function service(p, now = () => Date.now(), opts = {}) {
     const taker = address(String(b.taker || ''))
     must(!c.wallet || c.wallet === taker, 'WALLET_MISMATCH', 'This approval was made for a different wallet; run the analysis again with this wallet connected')
     must(!state.isUsed(c.nonce), 'APPROVAL_USED', 'This approval was already used; run the analysis again for the next slice')
-    const held = (await p.holdings(taker, { fresh: true })).find((h) => h.mint === c.mint)
+    const tradedMint = p.swap?.tradedMint?.(c.mint) ?? c.mint
+    const held = (await p.holdings(taker, { fresh: true })).find((h) => h.mint === tradedMint)
     must(held && BigInt(held.atomic) >= BigInt(c.amountAtomic), 'INSUFFICIENT_BALANCE', `The connected wallet holds less than this slice of ${c.symbol}`, 422)
     const tok = await p.token(c.mint)
     const q = await p.quote(c.mint, c.amountAtomic, taker)
@@ -372,7 +373,7 @@ export function service(p, now = () => Date.now(), opts = {}) {
     must(orders.size < 1000, 'BUSY', 'Too many pending orders', 503)
     // The order dies with its approval: whichever expires first.
     const expires = Math.min(t + 120000, c.exp)
-    orders.set(q.requestId, { transaction: q.transaction, taker, mint: c.mint, amountAtomic: c.amountAtomic, minOutAtomic: q.minOutAtomic, markUsd, nonce: c.nonce, approvalExp: c.exp, evidence: c.evidence, claims: c, expires })
+    orders.set(q.requestId, { transaction: q.transaction, taker, mint: q.tradedMint ?? c.mint, settleMint: p.swap?.settleMint ?? USDC, amountAtomic: c.amountAtomic, minOutAtomic: q.minOutAtomic, markUsd, nonce: c.nonce, approvalExp: c.exp, evidence: c.evidence, claims: c, expires })
     pendingByApproval.set(c.nonce, q.requestId)
     return { requestId: q.requestId, transaction: q.transaction, outUsd, minOutUsd: Number(q.minOutAtomic) / 1e6, floorUsd: Number(floorAtomic) / 1e6, costPct, expiresInSec: Math.round((expires - t) / 1000), approval: { strategy: c.strategy, amountAtomic: c.amountAtomic, maxCostPct: c.maxCostPct, costBudgetUsd: hasBudget ? al.usd : null, budgetUsed: hasBudget ? { spentUsd: al.spent, budgetUsd: al.budget, sold: al.sold, endsAt: al.end, replaced: !!c.replacePlan && !!c.budget } : null, wallet: c.wallet, expiresAt: c.exp, evidence: c.evidence } }
   }
@@ -390,7 +391,7 @@ export function service(p, now = () => Date.now(), opts = {}) {
       return d
     }
     const sold = -delta(o.mint),
-      received = delta(USDC)
+      received = delta(o.settleMint ?? USDC)
     const issues = []
     if (sold <= 0n) issues.push('no tokens left the wallet')
     if (sold > BigInt(o.amountAtomic)) issues.push('more tokens left the wallet than approved')
@@ -444,7 +445,7 @@ export function service(p, now = () => Date.now(), opts = {}) {
     }
     const r = await p.execute(id, String(b.signedTransaction))
     must(r && typeof r.signature === 'string' && /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(r.signature), 'EXECUTE_FAILED', 'Swap was not accepted', 502)
-    state.recordExecution(r.signature, { taker: o.taker, mint: o.mint, amountAtomic: o.amountAtomic, minOutAtomic: o.minOutAtomic, markUsd: o.markUsd, evidence: o.evidence, expires: t + 3600000 })
+    state.recordExecution(r.signature, { taker: o.taker, mint: o.mint, settleMint: o.settleMint, amountAtomic: o.amountAtomic, minOutAtomic: o.minOutAtomic, markUsd: o.markUsd, evidence: o.evidence, expires: t + 3600000 })
     const settlement = await settle(r.signature, o, settleWaitMs)
     // Once the chain confirms the real proceeds, the reservation becomes the actual cost (never below zero).
     if (al && settlement.status === 'confirmed' && settlement.costPct != null) state.recordSpend(o.nonce, al.key, Math.max(0, o.markUsd - settlement.receivedUsd), t, al.plan.end)

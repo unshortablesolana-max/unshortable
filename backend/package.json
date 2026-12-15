@@ -13,5 +13,9 @@
     "verify-evidence": "node scripts/verify-evidence.mjs",
     "decay-latency": "node scripts/decay-latency.mjs",
     "case-study": "node --env-file-if-exists=.env scripts/case-study.mjs"
+  },
+  "dependencies": {
+    "@orca-so/whirlpools": "^8.0.1",
+    "@solana/kit": "^5.5.1"
   }
 }

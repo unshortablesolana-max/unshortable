@@ -7,7 +7,8 @@ RUN npm run build
 
 FROM node:22.16.0-bookworm-slim
 WORKDIR /app
-COPY --chown=node:node backend/package.json ./
+COPY --chown=node:node backend/package.json backend/package-lock.json ./
+RUN npm ci --omit=dev
 COPY --chown=node:node backend/src ./src
 COPY --chown=node:node backend/scripts ./scripts
 COPY --chown=node:node web/src/config.ts /web/src/config.ts
